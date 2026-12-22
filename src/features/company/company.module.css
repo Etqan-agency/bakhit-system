@@ -1,0 +1,74 @@
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 14px;
+}
+.step {
+  display: grid;
+  gap: 6px;
+}
+.step :global(.bar) {
+  height: 12px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.step :global(.bar i) {
+  border-radius: 4px;
+  min-width: 2px;
+}
+.step strong {
+  font-size: 15px;
+}
+.lines {
+  display: grid;
+  gap: 10px;
+}
+.line {
+  display: grid;
+  gap: 5px;
+}
+.wait {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: var(--r);
+  background: var(--fill);
+}
+.wait > strong {
+  white-space: nowrap;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pair td:not(:first-child),
+.pair th:not(:first-child) {
+  text-align: end;
+}
+.gone {
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: var(--r);
+  background: var(--fill);
+}
+.gone:hover {
+  background: var(--fill-2);
+}
+@media (width <= 899px) {
+  .pair :global(.md) {
+    display: none;
+  }
+  .pair :global(:is(td, th)) {
+    padding-inline: 6px;
+  }
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

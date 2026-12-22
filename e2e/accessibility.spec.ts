@@ -15,6 +15,7 @@ const PAGES = [
     "/board",
     "/board/team",
     "/board/time",
+    "/board/company",
     "/customers",
     "/pipeline/sales",
     "/pipeline/onboarding",

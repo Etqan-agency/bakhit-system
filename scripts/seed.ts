@@ -4,7 +4,7 @@
  */
 import { hashPassword } from "better-auth/crypto";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
-import { cairoDay, monthOf, startOf } from "../src/lib/dates";
+import { addDays, cairoDay, monthOf, startOf } from "../src/lib/dates";
 import type { EventData, EventType } from "../src/lib/events";
 import type { JobFunction, Level, Stage } from "../src/lib/labels";
 import type { NoticeData } from "../src/lib/notices";
@@ -12,7 +12,7 @@ import { toE164 } from "../src/lib/phone";
 import { db, pool } from "../src/server/db";
 import * as t from "../src/server/db/schema";
 import { openReports } from "../src/server/domain/reports";
-import { alertRenewals, subscriptionDates } from "../src/server/domain/subscriptions";
+import { alertRenewals, renewalDates, subscriptionDates } from "../src/server/domain/subscriptions";
 import { env } from "../src/server/env";
 import { store } from "../src/server/storage";
 import { fillLists, PLANS } from "./lists";
@@ -496,6 +496,151 @@ for (const [i, { id, customerId }] of reports.entries()) {
 }
 
 await talk();
+await history();
+
+/**
+ * Customers from before, so that a year has renewals and goodbyes in it. Written after everything else and without
+ * `random()`, so the customers above stay exactly as they were.
+ */
+async function history() {
+  const team = await db.query.users.findMany();
+  const who = (key: string) => team.find((u) => u.email === `${key}@${env.COMPANY_EMAIL_DOMAIN}`)?.id as string;
+  const planRows = await db.query.plans.findMany();
+  const [service] = await db.query.services.findMany({ limit: 1 });
+  const old = [
+    { name: "معمل الشروق للتحاليل", plan: "quarterly", paidAgo: 300, terms: 3, note: "هيوفّر المصاريف السنة دي" },
+    { name: "كافيه الركن الهادي", plan: "monthly", paidAgo: 240, terms: 5, note: "قفل الفرع" },
+    { name: "مطعم السرايا", plan: "quarterly", paidAgo: 262, terms: 1, note: "ما شافش فرق في المكالمات" },
+    { name: "مركز نور للعيون", plan: "semi_annual", paidAgo: 325, terms: 2, note: null },
+    { name: "جيم باور هاوس", plan: "quarterly", paidAgo: 200, terms: 3, note: null },
+  ];
+  for (const [i, { name, plan: key, paidAgo, terms, note }] of old.entries()) {
+    const price = PLANS.find((p) => p.key === key);
+    const plan = planRows.find((p) => p.key === key);
+    if (!price || !plan?.months || !service) throw new Error("No plan.");
+    const left = note !== null;
+    const wonAt = ago(paidAgo);
+    const createdAt = ago(paidAgo + 9 + i);
+    const [customer] = await db
+      .insert(t.customers)
+      .values({
+        name,
+        stage: left ? "done" : "subscription",
+        source: "referral",
+        createdAt,
+        stageSince: ago(paidAgo - 14),
+      })
+      .returning();
+    if (!customer) throw new Error("Insert returned nothing.");
+    const customerId = customer.id;
+    const seller = who("sales.manager");
+    const account = who("relationship.manager");
+    const story: (typeof t.events.$inferInsert)[] = [
+      { customerId, type: "customer.created", data: { source: "referral" }, actorId: seller, at: createdAt },
+      { customerId, type: "deal.won", data: { value: price.price * 100, plan: plan.name }, actorId: seller, at: wonAt },
+      { customerId, type: "onboarding.completed", data: {}, actorId: who("onboarding"), at: ago(paidAgo - 5) },
+    ];
+    await db.insert(t.customerServices).values({ customerId, serviceId: service.id });
+    await db.insert(t.branches).values({ customerId, name: "الفرع الرئيسي", city: "القاهرة" });
+    await db.insert(t.contacts).values({
+      customerId,
+      name: "إدارة المكان",
+      title: "صاحب النشاط",
+      phone: toE164(`0100000100${i}`),
+      isPrimary: true,
+    });
+    await db
+      .insert(t.customerOwners)
+      .values([
+        { customerId, slot: "sales", userId: seller, assignedAt: createdAt },
+        { customerId, slot: "account_manager", userId: account, assignedAt: ago(paidAgo - 5) },
+        ...(left ? [] : [{ customerId, slot: "operations" as const, userId: who("operations.manager") }]),
+      ]);
+    await db
+      .insert(t.onboardings)
+      .values({ customerId, column: "complete", createdAt: wonAt, completedAt: ago(paidAgo - 5) });
+    let dates = subscriptionDates(cairoDay(wonAt), plan.months);
+    for (let n = 0; n < terms; n++) {
+      const last = n === terms - 1;
+      // Everybody who stayed paid three days before the end.
+      const paidAt = n ? new Date(Date.parse(addDays(dates.endsOn, -3)) + 10 * 3_600_000) : wonAt;
+      if (n) dates = renewalDates(dates.endsOn, cairoDay(paidAt), plan.months);
+      const value = price.price * 100;
+      const [receipt] = await db
+        .insert(t.files)
+        .values({
+          customerId,
+          storageKey: await store(RECEIPT),
+          name: "إيصال الدفع.png",
+          mime: "image/png",
+          size: RECEIPT.length,
+          uploadedBy: n ? account : seller,
+          createdAt: paidAt,
+        })
+        .returning();
+      const [deal] = await db
+        .insert(t.deals)
+        .values({
+          customerId,
+          column: "won",
+          planId: plan.id,
+          value,
+          branchesCount: 1,
+          receiptFileId: receipt?.id,
+          paidOn: cairoDay(paidAt),
+          lastContactAt: paidAt,
+          closedAt: paidAt,
+          createdAt: n ? paidAt : createdAt,
+          isRenewal: n > 0,
+        })
+        .returning();
+      if (!deal) throw new Error("Insert returned nothing.");
+      await db.insert(t.instalments).values({
+        dealId: deal.id,
+        seq: 1,
+        amount: value,
+        dueOn: cairoDay(paidAt),
+        receivedAt: paidAt,
+        confirmedBy: who("collections"),
+        method: "تحويل بنكي",
+      });
+      await db.insert(t.subscriptions).values({
+        customerId,
+        planId: plan.id,
+        value,
+        paidOn: cairoDay(paidAt),
+        ...dates,
+        lockedAt: paidAt,
+        createdAt: paidAt,
+        ...(!last && { renewal: "renewed" as const, renewalAt: paidAt }),
+        ...(last && left && { renewal: "refused" as const, renewalNote: note, renewalAt: paidAt }),
+      });
+      if (n)
+        story.push({
+          customerId,
+          type: "renewal.done",
+          data: { plan: plan.name, value, ...dates },
+          actorId: account,
+          at: paidAt,
+        });
+    }
+    if (left) {
+      const over = new Date(Date.parse(addDays(dates.endsOn, 1)) + 3_600_000);
+      story.push(
+        {
+          customerId,
+          type: "renewal.refused",
+          data: { reason: note },
+          actorId: account,
+          at: new Date(over.getTime() - 5 * DAY),
+        },
+        { customerId, type: "subscription.ended", data: {}, actorId: null, at: over },
+      );
+      await db.update(t.customers).set({ stageSince: over }).where(eq(t.customers.id, customerId));
+    }
+    await db.insert(t.events).values(story);
+  }
+}
 
 /** Rooms of customers opened by themselves, in a trigger. This fills a few, plus what waits in the bell. */
 async function talk() {
@@ -657,7 +802,7 @@ async function talk() {
     .where(eq(t.users.id, who("operations.manager").id));
 }
 
-console.log(`Seeded ${BUSINESSES.length} customers. Password for every account: ${PASSWORD}\n`);
+console.log(`Seeded ${await db.$count(t.customers)} customers. Password for every account: ${PASSWORD}\n`);
 console.table(
   TEAM.map((p) => ({
     email: `${p.key}@${env.COMPANY_EMAIL_DOMAIN}`,

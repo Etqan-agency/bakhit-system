@@ -7,7 +7,8 @@ import { Pit } from "./primitives";
 type MetricProps = {
   icon: LucideIcon;
   label: string;
-  value: number;
+  /** null = there is nothing to measure, which is not the same as zero */
+  value: number | null;
   note: string;
   /** e.g. "%" */
   suffix?: string;
@@ -25,10 +26,14 @@ export function Metric({ icon, label, value, note, suffix, pressed, onPress, asi
         </span>
         {aside}
       </span>
-      <b className={suffix && "ltr"}>
-        <CountUp value={value} />
-        {suffix}
-      </b>
+      {value === null ? (
+        <b>—</b>
+      ) : (
+        <b className={suffix && "ltr"}>
+          <CountUp value={value} />
+          {suffix}
+        </b>
+      )}
       <small>{note}</small>
     </>
   );

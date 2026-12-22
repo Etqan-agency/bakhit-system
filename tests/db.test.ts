@@ -1,11 +1,12 @@
 import { eq, getTableColumns, notLike, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { normalizeArabic } from "@/lib/arabic";
+import { addDays } from "@/lib/dates";
 import type { Actor } from "@/lib/policy";
 import { db, pool } from "@/server/db";
 import { customers, events, invitations, subscriptions, userFunctions, users } from "@/server/db/schema";
 import { acceptInvitation, approveApplicant, expireInvitations, rejectApplicant } from "@/server/domain/people";
-import { subscriptionDates } from "@/server/domain/subscriptions";
+import { renewalDates, subscriptionDates } from "@/server/domain/subscriptions";
 import { actorFor } from "./actor";
 
 afterAll(() => pool.end());
@@ -36,7 +37,7 @@ test("a lost deal without a reason is refused by the database itself", async () 
 });
 
 test("the seeded subscriptions follow BR-06", async () => {
-  // The first term of everyone. Renewals and other test files follow their own dates.
+  // Other test files follow their own dates.
   const rows = await db
     .select(getTableColumns(subscriptions))
     .from(subscriptions)
@@ -44,7 +45,14 @@ test("the seeded subscriptions follow BR-06", async () => {
     .where(notLike(customers.name, "%اختبار%"));
   expect(rows.length).toBeGreaterThan(10);
   for (const s of rows.filter((r) => r.startsOn)) {
-    expect(s.startsOn).toBe(subscriptionDates(s.paidOn, 1).startsOn);
+    // A renewal goes on from the day after the term before it.
+    const before = rows.find(
+      (r) =>
+        r.customerId === s.customerId && r.createdAt < s.createdAt && r.endsOn && s.startsOn === addDays(r.endsOn, 1),
+    );
+    expect(s.startsOn).toBe(
+      before ? renewalDates(before.endsOn as string, s.paidOn, 1).startsOn : subscriptionDates(s.paidOn, 1).startsOn,
+    );
     expect(s.lockedAt).not.toBeNull();
   }
   expect(await db.$count(subscriptions, sql`starts_on is null and paid_on < current_date - 15`)).toBe(0);

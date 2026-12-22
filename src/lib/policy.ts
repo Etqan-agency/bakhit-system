@@ -37,6 +37,7 @@ type Resources = {
   "time.team": undefined;
   "time.read": Person;
   "time.correct": Person;
+  "company.read": undefined;
   "team.read": undefined;
   "settings.manage": undefined;
   "customer.read": CustomerRef;
@@ -113,6 +114,7 @@ const rules: { [K in Action]: (actor: Actor, resource: Resources[K]) => boolean 
   "time.read": (a, r) => a.id === r.id || leads(a, r),
   // BR-22: nobody corrects their own hours, except the general manager, who has nobody above to ask.
   "time.correct": (a, r) => isGm(a) || (a.id !== r.id && leads(a, r)),
+  "company.read": isGm,
   "team.read": (a) => a.level !== "employee",
   "settings.manage": isGm,
   // BR-05: whoever could claim it has to see it first. Once a colleague has it, it is theirs alone.

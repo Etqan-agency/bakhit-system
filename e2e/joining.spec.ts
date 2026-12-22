@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { linkFromEmail, signIn } from "./helpers";
 
+/** A new password is first looked up in a list of leaked ones on the internet, which sometimes takes its time. */
+const LEAKS = { timeout: 20_000 };
+
 test("from a new account to the first day at work", async ({ page, browser }) => {
   const name = "نورهان التجربة";
   const email = `norhan-${randomUUID().slice(0, 8)}@abdallah-bakhit.com`;
@@ -13,11 +16,11 @@ test("from a new account to the first day at work", async ({ page, browser }) =>
   await page.getByLabel("البريد الإلكتروني").fill(email);
   await page.getByLabel("كلمة المرور", { exact: true }).fill("password123");
   await page.getByRole("button", { name: "إنشاء الحساب" }).click();
-  await expect(page.locator(".form-error")).toContainText("تسريبات");
+  await expect(page.locator(".form-error")).toContainText("تسريبات", LEAKS);
 
   await page.getByLabel("كلمة المرور", { exact: true }).fill(password);
   await page.getByRole("button", { name: "إنشاء الحساب" }).click();
-  await expect(page.getByRole("heading", { name: "شوف بريدك" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "شوف بريدك" })).toBeVisible(LEAKS);
 
   await page.goto(await linkFromEmail(email));
   await expect(page).toHaveURL(/\/pending$/);
@@ -70,7 +73,7 @@ test("an invited employee is in without an approval", async ({ page, browser }) 
   await page.getByLabel("كلمة المرور", { exact: true }).fill(`Safe-${randomUUID()}`);
   const invitedAt = new Date();
   await page.getByRole("button", { name: "إنشاء الحساب" }).click();
-  await expect(page.getByRole("heading", { name: "شوف بريدك" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "شوف بريدك" })).toBeVisible(LEAKS);
   await page.goto(await linkFromEmail(email, invitedAt));
   await expect(page).toHaveURL(/\/board$/);
 });
@@ -93,11 +96,11 @@ test("a forgotten password is replaced through email", async ({ page }) => {
   await page.getByRole("button", { name: "نسيت كلمة المرور؟" }).click();
   await page.getByLabel("البريد الإلكتروني").fill(email);
   await page.getByRole("button", { name: "ابعتلي لينك" }).click();
-  await expect(page.getByRole("heading", { name: "شوف بريدك" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "شوف بريدك" })).toBeVisible(LEAKS);
   await page.goto(await linkFromEmail(email));
   await page.getByLabel("كلمة المرور الجديدة", { exact: true }).fill(password);
   await page.locator("button[type=submit]").click();
-  await expect(page).toHaveURL(/\/login/);
+  await expect(page).toHaveURL(/\/login/, LEAKS);
   await signIn(page, email);
   await expect(page.locator(".form-error")).toContainText("مش صح");
   await signIn(page, email, password);

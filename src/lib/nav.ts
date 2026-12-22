@@ -1,6 +1,7 @@
 import {
   BadgeCheck,
   CalendarOff,
+  ChartColumn,
   ClipboardList,
   Headset,
   House,
@@ -47,6 +48,12 @@ export const NAV: NavSection[] = [
     icon: House,
     pages: [
       { href: "/board", label: "نظرة عامة", icon: LayoutGrid },
+      {
+        href: "/board/company",
+        label: "أرقام الشركة",
+        icon: ChartColumn,
+        show: (a) => can(a, "company.read"),
+      },
       { href: "/board/team", label: "فريقي النهارده", icon: UsersRound, show: leads },
       { href: "/board/time", label: "وقتي", icon: Timer },
     ],

@@ -22,6 +22,7 @@ Internal CRM for one company. UI copy is polite Egyptian Arabic, RTL. Plan, phas
 - `/team/permissions` is computed from `can()` in `src/lib/reach.ts`. A new action in the policy gets a line there.
 - Services, plans, templates and lost reasons are never deleted, only switched off: new choices filter on `active`, existing customers keep theirs.
 - Working time (`time.ts`): `shifts` is being at work, `time_entries` is what it went on. One open row each per person is held by partial unique indexes, and every change first locks the person's `users` row. Nobody edits their own hours (BR-22), and finishing a task, leaving or switching an account off stops the clock through `stopTimersOn` and `leave`. A shift belongs to the Cairo day it began. Hours typed by hand become a moment only through `cairoAt`.
+- "أرقام الشركة" (`company.ts`) is counted from deals, terms and payments each time, nothing is stored. A period and what it is compared with come only from `spanOf` in `src/lib/span.ts`. `tests/company.test.ts` counts every figure a second time from the rows: a changed definition changes in both.
 - Employee notes are never shown to a customer or put into a text meant for one (BR-17).
 - Live updates: `announce` in `src/server/live.ts` sends a hint inside the transaction, `/api/live` passes it on, `src/ui/live.tsx` reloads the page's data. `recordEvent` and `notify` already announce. A hint never carries content.
 - Inside a transaction, queries run one after the other, never in `Promise.all`: a transaction has one connection.

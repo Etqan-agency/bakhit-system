@@ -71,6 +71,7 @@ const RULES: [label: string, reach: (a: Actor) => Reach][] = [
   ["يغيّر الصلاحية أو القسم", people("user.promote")],
   ["يفتح استثناء في الاشتراك", (a) => whole(can(a, "subscription.make_exception"))],
   ["يعمل مجموعة محادثة", (a) => whole(can(a, "chat.create_group"))],
+  ["يشوف أرقام الشركة", (a) => whole(can(a, "company.read"))],
   ["يغيّر إعدادات السيستم", (a) => whole(can(a, "settings.manage"))],
 ];
 export const LEVELS = Object.keys(LEVEL) as Level[];
