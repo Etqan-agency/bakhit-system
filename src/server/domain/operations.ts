@@ -19,6 +19,7 @@ import {
 import { DomainError } from "../errors";
 import { recordEvent } from "../events/record";
 import { changeCustomer, currentTerm, customerScope, moveTo, mustBeCovered, unsolved } from "./customers";
+import { stopTimersOn } from "./time";
 
 /** Tasks and issues exist between the end of onboarding and the end of the work. */
 export function mustBeWorking({ stage }: { stage: (typeof customers.$inferSelect)["stage"] }) {
@@ -233,6 +234,7 @@ export const finishTask = (actor: Actor, input: TaskRef & { done: boolean }) =>
           : { doneAt: null, doneBy: null, assigneeId: owner?.userId ?? null },
       )
       .where(eq(tasks.id, task.id));
+    if (input.done) await stopTimersOn(tx, task.id);
     const type = input.done ? "task.done" : "task.undone";
     await recordEvent(tx, { type, actorId: actor.id, customerId: task.customerId, data });
   });

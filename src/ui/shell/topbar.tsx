@@ -9,6 +9,7 @@ import { prefs as savePrefs } from "@/features/board/actions";
 import { presence as savePresence } from "@/features/needs/actions";
 import { Bell } from "@/features/needs/bell";
 import { Quick, useQuick } from "@/features/needs/quick";
+import { Clock } from "@/features/time/clock";
 import { LEVEL } from "@/lib/labels";
 import type { NavPage } from "@/lib/nav";
 import { PRESENCE, type Presence } from "@/lib/needs";
@@ -81,6 +82,7 @@ export function Topbar({ user, desk, pages }: Props) {
         >
           <Plus size={17} />
         </button>
+        <Clock {...desk.clock} />
         <Bell {...desk} />
         <Popover.Root open={menu} onOpenChange={setMenu}>
           <div style={{ position: "relative" }}>

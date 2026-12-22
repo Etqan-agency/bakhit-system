@@ -31,6 +31,17 @@ export type EventData = {
   "invitation.revoked": { name: string; email: string };
   "leave.added": { userId: string; name: string; startsOn: string; endsOn: string; substitute: string | null };
   "leave.removed": { userId: string; name: string; startsOn: string; endsOn: string };
+  /** the system ended a shift nobody ended (BR-23) */
+  "time.forgotten": { userId: string; name: string; day: string; at: string };
+  /** BR-22. `before` null: it was missing. `after` null: it was taken out. */
+  "time.corrected": {
+    userId: string;
+    name: string;
+    day: string;
+    before: string | null;
+    after: string | null;
+    reason: string;
+  };
   /** a manager opened the board of an employee as they see it */
   "board.viewed": { userId: string; name: string };
   "settings.changed": { what: string };
@@ -109,6 +120,9 @@ const sentences: { [K in EventType]: (d: EventData[K]) => string } = {
   "invitation.revoked": (d) => `لغى دعوة ${d.name}`,
   "leave.added": (d) => `سجّل إجازة ${d.name} ${term(d)}${d.substitute ? `، والبديل ${d.substitute}` : ""}`,
   "leave.removed": (d) => `لغى إجازة ${d.name} ${term(d)}`,
+  "time.forgotten": (d) => `${d.name} ما سجّلش انصراف يوم ${due(d.day)}، فاتقفل على آخر حركة: ${d.at}`,
+  "time.corrected": (d) =>
+    `عدّل وقت ${d.name} يوم ${due(d.day)}: ${[d.before ?? "ما كانش متسجّل", d.after ?? "اتشال"].join(" ← ")}. السبب: ${d.reason}`,
   "board.viewed": (d) => `فتح لوحة ${d.name}`,
   "settings.changed": (d) => d.what,
   "customer.created": (d) => (d.source === "website" ? "عميل جديد وصل من الموقع" : "ضاف العميل"),

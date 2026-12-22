@@ -14,6 +14,7 @@ import {
   Route,
   Settings2,
   ShoppingBag,
+  Timer,
   TriangleAlert,
   UserRound,
   UsersRound,
@@ -47,6 +48,7 @@ export const NAV: NavSection[] = [
     pages: [
       { href: "/board", label: "نظرة عامة", icon: LayoutGrid },
       { href: "/board/team", label: "فريقي النهارده", icon: UsersRound, show: leads },
+      { href: "/board/time", label: "وقتي", icon: Timer },
     ],
   },
   {
@@ -109,6 +111,7 @@ export const NAV: NavSection[] = [
     pages: [
       { href: "/team/members", label: "الموظفين", icon: BadgeCheck, show: leads },
       { href: "/team", label: "شغل الفريق", icon: ClipboardList, show: leads },
+      { href: "/team/time", label: "وقت الفريق", icon: Timer, show: (a) => can(a, "time.team") },
       { href: "/team/invitations", label: "الدعوات", icon: Mail, show: leads },
       { href: "/team/leaves", label: "الإجازات", icon: CalendarOff, show: leads },
       { href: "/team/permissions", label: "الصلاحيات", icon: KeyRound, show: gm },

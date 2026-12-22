@@ -46,6 +46,7 @@ export default async function EmployeeBoardPage({ params }: PageProps<"/board/te
       </div>
       <fieldset disabled className={styles.asTheySee}>
         <Board
+          timer={null}
           user={person}
           day={day}
           week={week}

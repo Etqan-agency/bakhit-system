@@ -19,8 +19,10 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
 import { Later } from "@/features/needs/later";
+import { TimeButton } from "@/features/time/clock";
 import { things } from "@/lib/plural";
-import type { DigestLine, Work, WorkKind } from "@/lib/work";
+import { type DigestLine, timedBy, type Work, type WorkKind } from "@/lib/work";
+import type { Clock } from "@/server/domain/time";
 import { ease, spring } from "@/ui/motion";
 import { Button, Chip, IconButton, Pit } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
@@ -64,7 +66,8 @@ export function Morning({ lines, name }: { lines: DigestLine[]; name: string }) 
 }
 
 /** "الآن": one thing, why it is the one, and the step that settles it. */
-export function Now({ work, at, total }: { work: Work; at: number; total: number }) {
+export function Now({ work, at, total, timer }: { work: Work; at: number; total: number; timer: Clock["timer"] }) {
+  const timed = timedBy(work);
   const { run, busy } = useRun();
   const Icon = ICON[work.kind];
   return (
@@ -103,6 +106,16 @@ export function Now({ work, at, total }: { work: Work; at: number; total: number
         <div className={styles.acts}>
           <WorkAct work={work} primary />
           <Later itemKey={work.key} title={work.title} text="لاحقًا" />
+          {timed && (
+            <TimeButton
+              {...timed}
+              running={
+                timer && timer.customer.id === timed.customerId && timer.taskId === timed.taskId
+                  ? timer.startedAt
+                  : null
+              }
+            />
+          )}
           <Button
             disabled={busy}
             onClick={() => run(() => skip(work.key))}
@@ -143,7 +156,7 @@ export function WorkList({ work, later, all }: { work: Work[]; later: number; al
                 </Link>
                 <span className={styles.end}>
                   <WorkAct work={w} />
-                  <Later itemKey={w.key} title={w.title} />
+                  <Later itemKey={w.key} title={w.title} timed={timedBy(w)} />
                 </span>
               </motion.li>
             );

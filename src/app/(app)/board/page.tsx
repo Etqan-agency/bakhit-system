@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "لوحتي" };
 
 export default async function BoardPage() {
   const user = await requireUser();
-  const [day, week, latest, stages, { needs, prefs }] = await Promise.all([
+  const [day, week, latest, stages, { needs, prefs, clock }] = await Promise.all([
     dayOf(user),
     weekOfWork(user),
     latestEvents(user),
@@ -24,6 +24,7 @@ export default async function BoardPage() {
       latest={latest}
       stages={stages}
       needs={needs}
+      timer={clock.timer}
       summary={prefs.morningSummary !== false}
     />
   );

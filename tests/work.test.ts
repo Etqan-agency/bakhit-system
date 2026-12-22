@@ -85,6 +85,8 @@ test("the permissions page says what the policy does", () => {
   const row = (label: string) => reaches().find((r) => r.label === label)?.by;
   expect(row("يشوف العملاء وملفاتهم")).toEqual(["all", "department", "department", "own"]);
   expect(row("يوزّع العملاء على الموظفين")).toEqual(["all", "department", "none", "none"]);
+  expect(row("يشوف ساعات الشغل")).toEqual(["all", "department", "own", "own"]);
+  expect(row("يصحّح ساعات الشغل")).toEqual(["all", "department", "none", "none"]);
   expect(row("يغيّر الصلاحية أو القسم")).toEqual(["all", "none", "none", "none"]);
   expect(row("يأكد استلام الفلوس")).toEqual(["all", "department", "none", "none"]);
 });

@@ -13,6 +13,7 @@ import { announce } from "../live";
 import { sendLetter } from "../mail";
 import { awayToday, standInsToday } from "./leaves";
 import { held } from "./team";
+import { leave } from "./time";
 
 export const isCompanyEmail = (email: string) => email.toLowerCase().endsWith(`@${env.COMPANY_EMAIL_DOMAIN}`);
 
@@ -115,6 +116,7 @@ export async function disableMember(actor: Actor, userId: string) {
     assertCan(actor, "user.manage", person);
     const n = new Set((await held(tx, userId)).slots.map((s) => s.id)).size;
     if (n) throw new DomainError(`${person.name} لسه معاه ${countCustomers(n)}. وزّع شغله الأول.`);
+    await leave(tx, userId);
     await tx.update(users).set({ status: "disabled" }).where(eq(users.id, userId));
     await tx.delete(sessions).where(eq(sessions.userId, userId));
     await recordEvent(tx, { type: "user.disabled", actorId: actor.id, data: { userId, name: person.name } });

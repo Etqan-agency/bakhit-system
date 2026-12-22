@@ -56,8 +56,8 @@ test("a manager's morning", async ({ page, browser }) => {
   await expect(substitute).toHaveURL(/\/board$/);
   await expect(substitute.getByText("محتاج مساعدة؟").first()).toBeVisible();
   await expect(substitute.getByText(/إنت بديل يارا الطحان/).first()).toBeVisible();
-  // Their own urgent things come first, so the colleague's may be further down.
-  await substitute.getByRole("button", { name: "اعرض كمان" }).click();
+  // Their own urgent things come first, so the colleague's may be further down. The work is the first list.
+  await substitute.getByRole("button", { name: "اعرض كمان" }).first().click();
   await expect(substitute.getByText("بدل يارا الطحان").first()).toBeVisible();
 });
 

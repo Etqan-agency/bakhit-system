@@ -143,6 +143,10 @@ describe("BR-20: every important change is in the history", () => {
     ...Object.fromEntries(
       ["setPresence", "setPrefs", "saveView", "removeView", "remindQuietDeals"].map((f) => [f, "own"]),
     ),
+    // BR-22: `tell`, which both of them end with, writes it down.
+    ...Object.fromEntries(["correctShift", "removeShift"].map((f) => [f, "tell"])),
+    // BR-21: a clock is a record itself. Changing one afterwards is what gets written down.
+    ...Object.fromEntries(["begin", "stop", "leave", "startTimer", "stopTimersOn"].map((f) => [f, "clock"])),
     // The invitation itself is recorded; sending it again or letting it lapse is not news
     resendInvitation: "invitation",
     expireInvitations: "invitation",

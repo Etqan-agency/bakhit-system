@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import { type DragEvent, useState } from "react";
 import { doneReminder } from "@/features/needs/actions";
 import { NoteDialog, RemindDialog } from "@/features/needs/forms";
+import { TimeButton } from "@/features/time/clock";
 import { formatDay } from "@/lib/dates";
 import type { Gap } from "@/lib/journey";
 import { SLOT, type Slot } from "@/lib/labels";
@@ -69,7 +70,7 @@ export function FileTabs({ id, tab, counts }: { id: string; tab: FileTab; counts
   );
 }
 
-export function FileTools({ file, me }: { file: CustomerFile; me: string }) {
+export function FileTools({ file, me, timing }: { file: CustomerFile; me: string; timing: Date | null }) {
   const { run, busy } = useRun();
   const [open, setOpen] = useState<"update" | "rename" | "remind" | "note" | null>(null);
   const close = () => setOpen(null);
@@ -100,6 +101,7 @@ export function FileTools({ file, me }: { file: CustomerFile; me: string }) {
       <Menu label="خطوات تانية" items={[{ label: "تعديل الاسم", icon: Pencil, onSelect: () => setOpen("rename") }]} />
       {room}
       {remind}
+      <TimeButton customerId={file.id} running={timing} />
       <Button icon={StickyNote} onClick={() => setOpen("note")}>
         ملاحظة لموظف
       </Button>

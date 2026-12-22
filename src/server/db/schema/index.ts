@@ -4,3 +4,4 @@ export * from "./enums";
 export * from "./people";
 export * from "./pipeline";
 export * from "./teamwork";
+export * from "./time";

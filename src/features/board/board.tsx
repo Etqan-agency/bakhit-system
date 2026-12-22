@@ -23,6 +23,7 @@ import type { Actor } from "@/lib/policy";
 import { digest, MISSING, QUEUE } from "@/lib/work";
 import type { Counter, Day } from "@/server/domain/day";
 import type { Latest } from "@/server/domain/overview";
+import type { Clock } from "@/server/domain/time";
 import { Block, Page } from "@/ui/interactive";
 import { Metric } from "@/ui/metric";
 import { Chip, EmptyState, Pit } from "@/ui/primitives";
@@ -48,12 +49,13 @@ type Props = {
   latest: Latest;
   stages: Partial<Record<Stage, number>>;
   summary: boolean;
+  timer: Clock["timer"];
   /** a manager looking at it: nothing can be pressed, so nothing may hide behind a button */
   watching?: boolean;
 };
 
 /** "لوحتي". The same component shows an employee's board to their manager, so the two can never differ. */
-export function Board({ user, day, needs, week, latest, stages, summary, watching }: Props) {
+export function Board({ user, day, needs, week, latest, stages, summary, timer, watching }: Props) {
   const { work, now, done } = day;
   const first = user.name.split(" ")[0] ?? user.name;
   const waiting = work.length + needs.length;
@@ -121,7 +123,7 @@ export function Board({ user, day, needs, week, latest, stages, summary, watchin
         <div className={styles.column}>
           {now && (
             <Block>
-              <Now work={now} at={work.indexOf(now) + 1} total={work.length} />
+              <Now work={now} at={work.indexOf(now) + 1} total={work.length} timer={timer} />
             </Block>
           )}
           <Block className="card pad stack">

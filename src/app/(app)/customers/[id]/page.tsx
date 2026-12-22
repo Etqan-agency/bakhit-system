@@ -28,7 +28,9 @@ import { formatDay } from "@/lib/dates";
 import { journey } from "@/lib/journey";
 import { SOURCE, WORKING } from "@/lib/labels";
 import { branches } from "@/lib/plural";
+import { formatSpan } from "@/lib/time";
 import { requireUser } from "@/server/auth/session";
+import { deskOf } from "@/server/desk";
 import { paymentsOf } from "@/server/domain/collections";
 import { customerFile, customerFiles, customerStory } from "@/server/domain/customer-file";
 import { listAssignees } from "@/server/domain/customers";
@@ -38,6 +40,7 @@ import { listTemplates, tasksOf } from "@/server/domain/operations";
 import { reportsOf } from "@/server/domain/reports";
 import { dealChoices } from "@/server/domain/sales";
 import { subscriptionsOf } from "@/server/domain/subscriptions";
+import { spentOn } from "@/server/domain/time";
 import { Block, Page } from "@/ui/interactive";
 import { Chip, Fact, StageProgress } from "@/ui/primitives";
 
@@ -71,21 +74,37 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
     .catch("overview")
     .parse(search.tab);
   const take = z.coerce.number().int().min(STEP).max(2000).catch(STEP).parse(search.take);
-  const [people, files, story, requirements, choices, payments, tasks, templates, issues, specialists, terms, reports] =
-    await Promise.all([
-      file.abilities.assign ? listAssignees(user) : [],
-      customerFiles(file.id),
-      customerStory(file.id, tab === "story" ? take + 1 : 5),
-      tab === "onboarding" ? checklist(file.id) : [],
-      dealChoices(),
-      paying ? paymentsOf(user, file.id) : [],
-      tab === "tasks" ? tasksOf(file.id) : { open: [], done: [] },
-      tab === "tasks" ? listTemplates() : [],
-      tab === "issues" ? issuesOf(file.id) : [],
-      tab === "issues" ? listSpecialists() : [],
-      tab === "subscription" ? subscriptionsOf(file.id) : null,
-      tab === "subscription" ? reportsOf(user, file.id) : [],
-    ]);
+  const [
+    { clock },
+    spent,
+    people,
+    files,
+    story,
+    requirements,
+    choices,
+    payments,
+    tasks,
+    templates,
+    issues,
+    specialists,
+    terms,
+    reports,
+  ] = await Promise.all([
+    deskOf(user),
+    file.abilities.assign ? spentOn(file.id) : [],
+    file.abilities.assign ? listAssignees(user) : [],
+    customerFiles(file.id),
+    customerStory(file.id, tab === "story" ? take + 1 : 5),
+    tab === "onboarding" ? checklist(file.id) : [],
+    dealChoices(),
+    paying ? paymentsOf(user, file.id) : [],
+    tab === "tasks" ? tasksOf(file.id) : { open: [], done: [] },
+    tab === "tasks" ? listTemplates() : [],
+    tab === "issues" ? issuesOf(file.id) : [],
+    tab === "issues" ? listSpecialists() : [],
+    tab === "subscription" ? subscriptionsOf(file.id) : null,
+    tab === "subscription" ? reportsOf(user, file.id) : [],
+  ]);
   const left = file.daysLeft;
   return (
     <Page>
@@ -105,7 +124,11 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           </p>
         </div>
         <div className="tools">
-          <FileTools file={file} me={user.id} />
+          <FileTools
+            file={file}
+            me={user.id}
+            timing={clock.timer?.customer.id === file.id ? clock.timer.startedAt : null}
+          />
         </div>
       </Block>
       <div className="split">
@@ -234,6 +257,20 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           <Block className="card pad">
             <Services file={file} />
           </Block>
+          {spent.length > 0 && (
+            <Block className="card pad stack">
+              <div className="between">
+                <h2>الوقت اللي أخده</h2>
+                <strong>{formatSpan(spent.reduce((n, p) => n + p.ms, 0))}</strong>
+              </div>
+              {spent.map((p) => (
+                <div key={p.id} className="between">
+                  <span>{p.name}</span>
+                  <small>{formatSpan(p.ms)}</small>
+                </div>
+              ))}
+            </Block>
+          )}
           {file.reminders.length > 0 && (
             <Block className="card pad stack">
               <Reminders file={file} />

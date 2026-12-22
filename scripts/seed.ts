@@ -4,7 +4,7 @@
  */
 import { hashPassword } from "better-auth/crypto";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
-import { cairoDay, monthOf } from "../src/lib/dates";
+import { cairoDay, monthOf, startOf } from "../src/lib/dates";
 import type { EventData, EventType } from "../src/lib/events";
 import type { JobFunction, Level, Stage } from "../src/lib/labels";
 import type { NoticeData } from "../src/lib/notices";
@@ -628,6 +628,29 @@ async function talk() {
     { userId: who("accounts").id, customerId: first.id, note: "أتأكد إن صورة الواجهة وصلت", remindAt: minutes(15) },
     { userId: who("accounts").id, customerId: second.id, note: "أفتح معاه موضوع التجديد", remindAt: ago(-3) },
   ]);
+  // Two weeks of coming and going. One evening somebody forgot to leave.
+  const at = (dayAgo: number, minute: number) => new Date(startOf(day(dayAgo)).getTime() + minute * 60_000);
+  for (const [i, seat] of TEAM.filter((s) => s.level !== "gm").entries()) {
+    const id = who(seat.key).id;
+    for (let back = 14; back >= 1; back--) {
+      const weekday = new Date(day(back)).getUTCDay();
+      if (weekday > 4 || (seat.key === "collections" && back === 1)) continue;
+      const late = (i * 7 + back * 5) % 35;
+      const early = (i * 11 + back * 17) % 55;
+      const forgot = seat.key === "technical" && back === 1;
+      await db.insert(t.shifts).values([
+        { userId: id, startedAt: at(back, 9 * 60 + late), endedAt: at(back, 13 * 60 + late / 2) },
+        { userId: id, startedAt: at(back, 13 * 60 + 50), endedAt: at(back, 17 * 60 + 25 - early), forgotten: forgot },
+      ]);
+    }
+  }
+  for (const [n, key] of ["operations", "accounts"].entries()) {
+    for (const [k, customer] of shared.slice(0, 4).entries()) {
+      const startedAt = at(1 + ((k + n) % 3), 10 * 60 + k * 45);
+      const endedAt = new Date(startedAt.getTime() + (25 + k * 12 + n * 9) * 60_000);
+      await db.insert(t.timeEntries).values({ userId: who(key).id, customerId: customer.id, startedAt, endedAt });
+    }
+  }
   await db
     .update(t.users)
     .set({ presence: "busy" })

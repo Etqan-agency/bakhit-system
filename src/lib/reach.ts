@@ -48,8 +48,9 @@ const customers =
   ) =>
   (a: Actor) =>
     widest(({ id, departmentId }) => can(a, action, customer(id, departmentId)));
-const people = (action: "user.view_board" | "user.manage" | "user.promote" | "leave.manage") => (a: Actor) =>
-  widest(({ id, departmentId }) => can(a, action, { id, departmentId, level: "employee" }), false);
+const people =
+  (action: "user.view_board" | "user.manage" | "user.promote" | "leave.manage" | "time.correct") => (a: Actor) =>
+    widest(({ id, departmentId }) => can(a, action, { id, departmentId, level: "employee" }), false);
 const whole = (yes: boolean): Reach => (yes ? "all" : "none");
 
 const RULES: [label: string, reach: (a: Actor) => Reach][] = [
@@ -64,6 +65,8 @@ const RULES: [label: string, reach: (a: Actor) => Reach][] = [
   ["يفتح لوحة موظف", people("user.view_board")],
   ["يعدّل موظف أو يوقفه", people("user.manage")],
   ["يسجّل الإجازات", people("leave.manage")],
+  ["يشوف ساعات الشغل", (a) => widest((who) => can(a, "time.read", { ...who, level: "employee" }))],
+  ["يصحّح ساعات الشغل", people("time.correct")],
   ["يدعو موظفين", (a) => widest(({ departmentId }) => can(a, "user.invite", { departmentId }), false)],
   ["يغيّر الصلاحية أو القسم", people("user.promote")],
   ["يفتح استثناء في الاشتراك", (a) => whole(can(a, "subscription.make_exception"))],

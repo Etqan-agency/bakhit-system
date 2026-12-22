@@ -1,7 +1,8 @@
 "use client";
-import { CalendarClock, Check, CircleCheckBig, ListPlus, Plus, Trash2, Undo2 } from "lucide-react";
+import { CalendarClock, Check, CircleCheckBig, ListPlus, Plus, Timer, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useOptimistic, useState } from "react";
+import { time } from "@/features/time/actions";
 import { cairoDay, formatDay } from "@/lib/dates";
 import { daysBetween } from "@/lib/journey";
 import { WORKING } from "@/lib/labels";
@@ -37,7 +38,7 @@ type RowProps = {
   onToggle: () => void;
 };
 export function TaskRow({ customerId, task, about, editable, busy, onToggle }: RowProps) {
-  const { run } = useRun();
+  const { run, toast } = useRun();
   const [moving, setMoving] = useState(false);
   const done = Boolean(task.doneAt);
   return (
@@ -68,6 +69,15 @@ export function TaskRow({ customerId, task, about, editable, busy, onToggle }: R
         <Menu
           label={`خطوات ${task.title}`}
           items={[
+            {
+              label: "ابدأ العدّاد عليها",
+              icon: Timer,
+              onSelect: () =>
+                run(
+                  () => time({ customerId, taskId: task.id }),
+                  () => toast(`العدّاد شغال على: ${task.title}`),
+                ),
+            },
             { label: "غيّر الموعد", icon: CalendarClock, onSelect: () => setMoving(true) },
             { label: "شيل المهمة", icon: Trash2, onSelect: () => run(() => remove({ customerId, id: task.id })) },
           ]}

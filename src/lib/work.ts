@@ -28,6 +28,12 @@ export type Work = {
   instead: string | null;
 };
 
+/** What the clock can be started on from the board: work with a customer that is really theirs to do. */
+export function timedBy({ kind, id, customer }: Pick<Work, "kind" | "id" | "customer">) {
+  if (!customer || ["unowned", "waiting", "applicants", "payment"].includes(kind)) return null;
+  return { customerId: customer.id, taskId: kind === "task" ? id : null };
+}
+
 const upTo = (n: number, most: number) => Math.min(Math.max(n, 0), most);
 
 /**

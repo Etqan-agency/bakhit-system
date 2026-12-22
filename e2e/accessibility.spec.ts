@@ -14,6 +14,7 @@ const PAGES = [
   [
     "/board",
     "/board/team",
+    "/board/time",
     "/customers",
     "/pipeline/sales",
     "/pipeline/onboarding",
@@ -21,7 +22,7 @@ const PAGES = [
     "/pipeline/issues",
   ],
   ["/pipeline/accounts", "/collections", "/collections/received", "/chat", "/design"],
-  ["/team", "/team/members", "/team/invitations", "/team/leaves", "/team/permissions", "/team/settings"],
+  ["/team", "/team/members", "/team/invitations", "/team/leaves", "/team/time", "/team/permissions", "/team/settings"],
 ];
 
 // Without movement, so nothing is measured halfway through an animation.

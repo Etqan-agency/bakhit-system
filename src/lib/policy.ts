@@ -33,6 +33,10 @@ type Resources = {
   "user.promote": Person;
   "leave.manage": Person;
   "user.invite": { departmentId: string };
+  "time.track": undefined;
+  "time.team": undefined;
+  "time.read": Person;
+  "time.correct": Person;
   "team.read": undefined;
   "settings.manage": undefined;
   "customer.read": CustomerRef;
@@ -104,6 +108,11 @@ const rules: { [K in Action]: (actor: Actor, resource: Resources[K]) => boolean 
   "user.promote": (a, r) => a.id !== r.id && isGm(a),
   "leave.manage": (a, r) => leads(a, r) || (a.id === r.id && a.level === "dept_manager"),
   "user.invite": (a, r) => manages(a, r.departmentId),
+  "time.track": () => true,
+  "time.team": (a) => a.level === "gm" || a.level === "dept_manager",
+  "time.read": (a, r) => a.id === r.id || leads(a, r),
+  // BR-22: nobody corrects their own hours, except the general manager, who has nobody above to ask.
+  "time.correct": (a, r) => isGm(a) || (a.id !== r.id && leads(a, r)),
   "team.read": (a) => a.level !== "employee",
   "settings.manage": isGm,
   // BR-05: whoever could claim it has to see it first. Once a colleague has it, it is theirs alone.

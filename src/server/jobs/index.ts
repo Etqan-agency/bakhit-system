@@ -5,6 +5,7 @@ import { wakeNeeds } from "../domain/needs";
 import { expireInvitations } from "../domain/people";
 import { openReports } from "../domain/reports";
 import { alertRenewals, closeRefused, startSubscriptions } from "../domain/subscriptions";
+import { closeForgotten } from "../domain/time";
 import { checkBackups } from "./backups";
 
 /** `today` is a Cairo day. Only `pnpm job` ever passes another one, to see what a later day will bring. */
@@ -24,6 +25,7 @@ export const JOBS: Job[] = [
   { name: "subscriptions.close", what: "اللي رفض التجديد يتقفل", cron: "20 0 * * *", run: closeRefused },
   { name: "reports.open", what: "تقارير الشهر اللي فات تتفتح", cron: "0 1 1-3 * *", run: openReports },
   { name: "needs.wake", what: "التذكيرات والمؤجّل يرجعوا", cron: "* * * * *", run: () => wakeNeeds(), quiet: true },
+  { name: "shifts.close", what: "اللي نسي ينصرف", cron: "15 * * * *", run: () => closeForgotten(), quiet: true },
   { name: "deals.quiet", what: "صفقات محدش كلّم أصحابها", cron: "5 9 * * *", run: remindQuietDeals },
   { name: "renewals.alert", what: "تنبيهات 30 و15 و7 أيام", cron: "0 9 * * *", run: alertRenewals },
   // Not at the start: the first copy of a new server is still being made then.

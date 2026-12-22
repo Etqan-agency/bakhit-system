@@ -42,6 +42,7 @@ The worker runs these jobs on Cairo time, and also as soon as it starts:
 - Closes customers who declined to renew once their subscription ends.
 - Opens the reports for the previous month.
 - Sends renewal alerts.
+- Closes a shift that nobody ended after 14 hours, at the person's last action in the system, and flags it for their manager.
 - Tells each deal owner at 9 AM how many of their deals need follow-up.
 
 Every minute, it also checks for reminders and snoozed items that are due.
