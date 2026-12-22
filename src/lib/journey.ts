@@ -2,7 +2,7 @@ import { cairoDay, formatDay } from "./dates";
 import type { Stage } from "./labels";
 import { days, issues, requirements, tasks } from "./plural";
 
-/** BR-14 */
+/** BR-14, until the settings say otherwise */
 export const FOLLOW_UP_AFTER_DAYS = 3;
 
 /** Whole calendar days from `from` to `to`, both YYYY-MM-DD. Negative when `to` has passed. */
@@ -11,9 +11,8 @@ export const daysSince = (at: Date, now = new Date()) => daysBetween(cairoDay(at
 
 type Talk = { column: string; needsFollowUp: boolean; lastContactAt: Date | null; createdAt: Date };
 /** BR-14, always computed on the spot so a card is never behind the clock. `quick.due` is its SQL twin. */
-export const isDue = (d: Talk, now = new Date()) =>
-  d.column === "follow_up" &&
-  (d.needsFollowUp || daysSince(d.lastContactAt ?? d.createdAt, now) > FOLLOW_UP_AFTER_DAYS);
+export const isDue = (d: Talk, now = new Date(), after: number = FOLLOW_UP_AFTER_DAYS) =>
+  d.column === "follow_up" && (d.needsFollowUp || daysSince(d.lastContactAt ?? d.createdAt, now) > after);
 
 type Term = { endsOn: string | null; renewal: string };
 /** BR-09: past its last day and not renewed. Nothing new is started until it is. */
@@ -57,6 +56,8 @@ export type Situation = {
   startsOn: string | null;
   endsOn: string | null;
   renewal: string;
+  /** BR-14, from the settings */
+  followUpAfter?: number;
 };
 
 /** One plain sentence: what should happen now. */
@@ -67,7 +68,7 @@ export function nextStep(s: Situation, now = new Date()): string {
       if (!s.hasResponsible) return "محتاج مندوب مبيعات يستلمه.";
       if (!s.deal?.lastContactAt) return "كلّمه لأول مرة وسجّل التواصل.";
       const quiet = daysSince(s.deal.lastContactAt, now);
-      if (quiet > FOLLOW_UP_AFTER_DAYS) return `محدش كلّمه من ${days(quiet)}. اتصل بيه.`;
+      if (quiet > (s.followUpAfter ?? FOLLOW_UP_AFTER_DAYS)) return `محدش كلّمه من ${days(quiet)}. اتصل بيه.`;
       return s.deal.needsFollowUp ? "متعلّم عليه إنه محتاج متابعة. كلّمه." : "كمّل المتابعة لحد ما ياخد قراره.";
     }
     case "onboarding":

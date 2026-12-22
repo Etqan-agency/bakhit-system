@@ -14,7 +14,8 @@ export const seenAll = change(z.null(), readAllNotices);
 export const ack = change(id, acknowledge);
 export const putOff = change(
   z.object({
-    key: z.string().regex(/^(notice|note|reminder|announcement):[0-9a-f-]{36}$/),
+    /** of the bell, or of the work on the board */
+    key: z.string().regex(/^(now:)?[a-z]+:[0-9a-z_-]{1,40}$/),
     until: z.coerce
       .date<string>("اختار الوقت.")
       .refine((d) => d.getTime() < Date.now() + LATEST_DAYS * 86_400_000, "اختار وقت أقرب."),

@@ -6,10 +6,12 @@ export default defineConfig({
   testDir: "e2e",
   workers: 2,
   fullyParallel: true,
-  // One test counts the unowned leads, so the one that creates a lead waits for it.
+  // One test counts the unowned leads, so the one that creates a lead waits for it. The manager hands out whatever
+  // has no owner, so that comes last.
   projects: [
-    { name: "screens", testIgnore: "pipeline.spec.ts" },
+    { name: "screens", testIgnore: ["pipeline.spec.ts", "manager.spec.ts"] },
     { name: "pipeline", testMatch: "pipeline.spec.ts", dependencies: ["screens"] },
+    { name: "manager", testMatch: "manager.spec.ts", dependencies: ["pipeline"] },
   ],
   // The installed Chrome, so there is no separate browser to download.
   use: {

@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { addDays, addMonths, cairoDay, monthOf } from "@/lib/dates";
 import { daysBetween, daysSince } from "@/lib/journey";
-import { type Actor, can, PAYMENT_SLOTS } from "@/lib/policy";
+import { type Actor, can, PAYMENT_SLOTS, standsFor } from "@/lib/policy";
 import { db, type Tx } from "../db";
 import { contacts, customerOwners, customers, deals, instalments, users } from "../db/schema";
 import { DomainError } from "../errors";
@@ -14,8 +14,8 @@ function paymentScope(actor: Actor): SQL | undefined {
   if (can(actor, "collections.read_all")) return undefined;
   const who =
     actor.level === "employee" || !actor.departmentId
-      ? eq(users.id, actor.id)
-      : sql`(${users.id} = ${actor.id} or ${users.departmentId} = ${actor.departmentId})`;
+      ? inArray(users.id, standsFor(actor))
+      : or(inArray(users.id, standsFor(actor)), eq(users.departmentId, actor.departmentId));
   return exists(
     db
       .select({ one: sql`1` })

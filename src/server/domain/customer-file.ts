@@ -33,6 +33,7 @@ import { DomainError } from "../errors";
 import { recordEvent } from "../events/record";
 import { changeCustomer, currentDeal, customerAbilities, customerScope, unsolved } from "./customers";
 import { requireForBranch } from "./onboarding";
+import { followUpAfter } from "./settings";
 
 export async function canRead(actor: Actor, customerId: string) {
   const found = await db
@@ -62,6 +63,7 @@ export async function customerFile(actor: Actor, customerId: string) {
     [request],
     [room],
     reminding,
+    quietDays,
   ] = await Promise.all([
     db.query.customers.findFirst({ where: eq(customers.id, customerId) }),
     db
@@ -143,6 +145,7 @@ export async function customerFile(actor: Actor, customerId: string) {
       .from(reminders)
       .where(and(eq(reminders.customerId, customerId), eq(reminders.userId, actor.id), isNull(reminders.doneAt)))
       .orderBy(asc(reminders.remindAt)),
+    followUpAfter(),
   ]);
   if (!customer) return null;
   const on = new Set(chosen.map((c) => c.serviceId));
@@ -196,6 +199,7 @@ export async function customerFile(actor: Actor, customerId: string) {
       startsOn: subscription?.startsOn ?? null,
       endsOn: subscription?.endsOn ?? null,
       renewal: subscription?.renewal ?? "none",
+      followUpAfter: quietDays,
     }),
     gaps: fileGaps({
       phone: Boolean(primary?.phone),

@@ -1,3 +1,17 @@
+/* The menu makes its buttons full-width lines, which a switch is not. */
+.setting:global(.setting) :global(.switch) {
+  flex: none;
+  width: 36px;
+  min-height: 20px;
+  padding: 3px;
+  border-radius: 10px;
+}
+.setting:global(.setting) :global(.switch[aria-checked="true"]):hover {
+  background: var(--blue);
+}
+.setting:global(.setting) :global(.switch[aria-checked="false"]):hover {
+  background: #5b6a9c;
+}
 .tool:global(.btn.icon) {
   width: 34px;
   min-height: 34px;

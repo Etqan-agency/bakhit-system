@@ -8,7 +8,7 @@ import { Button, EmptyState, Field, Select } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import { assign } from "./actions";
 
-export type Assignee = { id: string; name: string; functions: JobFunction[] };
+export type Assignee = { id: string; name: string; functions: JobFunction[]; away?: boolean };
 export type Assignment = {
   customers: { id: string; name: string; stage: Stage }[] /** left out: whatever each stage needs */;
   slot?: Slot;
@@ -63,7 +63,11 @@ export function AssignDialog({ assignment, people, close, onDone }: Props) {
       >
         {able.length ? (
           <Field label="الموظف">
-            <Select name="user" label="الموظف" options={able.map((p) => [p.id, p.name] as const)} />
+            <Select
+              name="user"
+              label="الموظف"
+              options={able.map((p) => [p.id, p.away ? `${p.name} (في إجازة)` : p.name] as const)}
+            />
           </Field>
         ) : (
           <EmptyState title="مفيش حد ينفع ياخدهم كلهم">

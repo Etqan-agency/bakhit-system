@@ -27,8 +27,7 @@ export type NavPage = {
   href: string;
   label: string;
   icon: LucideIcon;
-  show?: (a: Actor) => boolean /** plan phase that builds it, until it exists */;
-  phase?: number;
+  show?: (a: Actor) => boolean;
 };
 export type NavSection = { id: string; label: string; icon: LucideIcon; pages: NavPage[] };
 
@@ -47,7 +46,7 @@ export const NAV: NavSection[] = [
     icon: House,
     pages: [
       { href: "/board", label: "نظرة عامة", icon: LayoutGrid },
-      { href: "/board/team", label: "فريقي النهارده", icon: UsersRound, show: leads, phase: 6 },
+      { href: "/board/team", label: "فريقي النهارده", icon: UsersRound, show: leads },
     ],
   },
   {
@@ -109,11 +108,11 @@ export const NAV: NavSection[] = [
     icon: Settings2,
     pages: [
       { href: "/team/members", label: "الموظفين", icon: BadgeCheck, show: leads },
-      { href: "/team", label: "شغل الفريق", icon: ClipboardList, show: leads, phase: 6 },
-      { href: "/team/invitations", label: "الدعوات", icon: Mail, show: leads, phase: 6 },
-      { href: "/team/leaves", label: "الإجازات", icon: CalendarOff, show: leads, phase: 6 },
-      { href: "/team/permissions", label: "الصلاحيات", icon: KeyRound, show: gm, phase: 6 },
-      { href: "/team/settings", label: "إعدادات السيستم", icon: Settings2, show: gm, phase: 6 },
+      { href: "/team", label: "شغل الفريق", icon: ClipboardList, show: leads },
+      { href: "/team/invitations", label: "الدعوات", icon: Mail, show: leads },
+      { href: "/team/leaves", label: "الإجازات", icon: CalendarOff, show: leads },
+      { href: "/team/permissions", label: "الصلاحيات", icon: KeyRound, show: gm },
+      { href: "/team/settings", label: "إعدادات السيستم", icon: Settings2, show: gm },
       { href: "/design", label: "نظام التصميم", icon: Palette, show: gm },
     ],
   },

@@ -4,23 +4,21 @@ import {
   Bell,
   Check,
   CircleHelp,
-  Clock,
   ListChecks,
   type LucideIcon,
   Megaphone,
   Reply,
-  Sunrise,
   TriangleAlert,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { timeAgo } from "@/lib/dates";
-import { type Need, NOTE_KIND, type NoteKind, SNOOZE, snoozeUntil } from "@/lib/needs";
-import { Menu } from "@/ui/menu";
+import { type Need, NOTE_KIND, type NoteKind } from "@/lib/needs";
 import { Dialog } from "@/ui/overlays";
-import { Button, Field, Input, Pit, Textarea } from "@/ui/primitives";
+import { Button, Pit, Textarea } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
-import { ack, answer, doneReminder, putOff, seen } from "./actions";
+import { ack, answer, doneReminder, seen } from "./actions";
+import { Later } from "./later";
 import styles from "./needs.module.css";
 
 const NOTE_ICON: Record<NoteKind, LucideIcon> = { task: ListChecks, alert: TriangleAlert, question: CircleHelp };
@@ -30,7 +28,7 @@ const DONE = { notice: "شفتها", reminder: "تم", announcement: "اطّلع
 /** One thing that waits for this person, with what settles it and "لاحقًا" */
 export function NeedRow({ need, onLeave }: { need: Need; onLeave?: () => void }) {
   const { run, busy, toast } = useRun();
-  const [open, setOpen] = useState<"reply" | "later" | null>(null);
+  const [open, setOpen] = useState(false);
   const settle = () =>
     run(() => {
       if (need.kind === "notice") return seen(need.id);
@@ -38,14 +36,6 @@ export function NeedRow({ need, onLeave }: { need: Need; onLeave?: () => void })
       if (need.kind === "announcement") return ack(need.id);
       return answer({ id: need.id, reply: "" });
     });
-  const later = (until: Date, then?: () => void) =>
-    run(
-      () => putOff({ key: need.key, until: until.toISOString() }),
-      () => {
-        toast("هترجعلك في وقتها");
-        then?.();
-      },
-    );
   const { note } = need;
   return (
     <div className={styles.need} data-important={need.important}>
@@ -67,7 +57,7 @@ export function NeedRow({ need, onLeave }: { need: Need; onLeave?: () => void })
       </Link>
       <div className={styles.acts}>
         {note && (
-          <Button icon={Reply} disabled={busy} onClick={() => setOpen("reply")}>
+          <Button icon={Reply} disabled={busy} onClick={() => setOpen(true)}>
             رد
           </Button>
         )}
@@ -76,18 +66,11 @@ export function NeedRow({ need, onLeave }: { need: Need; onLeave?: () => void })
             {DONE[need.kind]}
           </Button>
         )}
-        <Menu
-          label={`لاحقًا: ${need.title}`}
-          items={[
-            { label: SNOOZE.hour, icon: Clock, onSelect: () => later(snoozeUntil("hour")) },
-            { label: SNOOZE.tomorrow, icon: Sunrise, onSelect: () => later(snoozeUntil("tomorrow")) },
-            { label: "وقت تختاره", icon: AlarmClock, onSelect: () => setOpen("later") },
-          ]}
-        />
+        <Later itemKey={need.key} title={need.title} />
       </div>
       <Dialog
-        open={open === "reply"}
-        onOpenChange={() => setOpen(null)}
+        open={open}
+        onOpenChange={setOpen}
         icon={Reply}
         width={440}
         title={`رد على ${need.by}`}
@@ -107,7 +90,7 @@ export function NeedRow({ need, onLeave }: { need: Need; onLeave?: () => void })
             run(
               () => answer({ id: need.id, reply }),
               () => {
-                setOpen(null);
+                setOpen(false);
                 toast(`الرد وصل لـ ${need.by}`);
               },
             );
@@ -115,31 +98,6 @@ export function NeedRow({ need, onLeave }: { need: Need; onLeave?: () => void })
         >
           <p>{need.title}</p>
           <Textarea name="reply" aria-label="الرد" required maxLength={1000} rows={3} />
-        </form>
-      </Dialog>
-      <Dialog
-        open={open === "later"}
-        onOpenChange={() => setOpen(null)}
-        icon={AlarmClock}
-        width={380}
-        title="ترجعلك إمتى؟"
-        footer={
-          <Button type="submit" form={`later-${need.id}`} primary disabled={busy}>
-            أجّلها
-          </Button>
-        }
-      >
-        <form
-          id={`later-${need.id}`}
-          className="body"
-          onSubmit={(e) => {
-            e.preventDefault();
-            later(new Date(String(new FormData(e.currentTarget).get("until"))), () => setOpen(null));
-          }}
-        >
-          <Field label="اليوم والساعة">
-            <Input type="datetime-local" name="until" required />
-          </Field>
         </form>
       </Dialog>
     </div>

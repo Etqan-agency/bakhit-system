@@ -1,25 +1,18 @@
 import "server-only";
-import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { visibleNav } from "@/lib/nav";
 import type { Actor } from "@/lib/policy";
-import { db } from "../db";
-import { userFunctions, users } from "../db/schema";
+import { actorOf } from "../domain/people";
 import { auth } from ".";
 
 /** Read from the database on every request, so a change of level or status applies immediately. */
 export const currentUser = cache(async (): Promise<Actor | null> => {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
-  const [[user], functions] = await Promise.all([
-    db.select().from(users).where(eq(users.id, session.user.id)),
-    db.select().from(userFunctions).where(eq(userFunctions.userId, session.user.id)),
-  ]);
-  if (!user || user.status === "disabled") return null;
-  const { id, name, email, status, level, departmentId } = user;
-  return { id, name, email, status, level, departmentId, functions: functions.map((f) => f.function) };
+  const user = await actorOf(session.user.id);
+  return user?.status === "disabled" ? null : user;
 });
 
 export async function requireUser(): Promise<Actor> {

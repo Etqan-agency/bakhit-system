@@ -1,0 +1,4 @@
+/* A long address must not push the buttons off a phone. */
+.email {
+  overflow-wrap: anywhere;
+}

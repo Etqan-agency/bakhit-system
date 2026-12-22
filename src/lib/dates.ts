@@ -23,6 +23,11 @@ export function morningOf(day: string): Date {
   const winter = new Date(`${day}T07:00:00Z`);
   return cairoHour(winter) === 9 ? winter : new Date(`${day}T06:00:00Z`);
 }
+/** Midnight in Cairo at the start of that day */
+export const startOf = (day: string): Date => new Date(morningOf(day).getTime() - 9 * 3_600_000);
+/** The Sunday this working week began */
+export const weekOf = (day: string): string => addDays(day, -new Date(day).getUTCDay());
+
 /** "3:05 م" */
 export const formatTime = (at: Date): string =>
   at.toLocaleTimeString(LOCALE, { timeZone: TIME_ZONE, hour: "numeric", minute: "2-digit" });

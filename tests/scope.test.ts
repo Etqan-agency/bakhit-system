@@ -22,8 +22,14 @@ test.each([
   "operations.manager",
   "operations",
   "technical",
-])("%s gets exactly the customers they may read", async (key) => {
-  const actor = await actorFor(key);
+  // while a colleague is on leave
+  "sales for sales2",
+  "operations for technical",
+  "collections for accounts",
+])("%s gets exactly the customers they may read", async (who) => {
+  const [key = "", colleague] = who.split(" for ");
+  const covers = colleague ? [(await actorFor(colleague)).id] : [];
+  const actor = { ...(await actorFor(key)), covers };
   const [all, owners, people, depts, troubles, listed] = await Promise.all([
     db.select().from(customers),
     db.select().from(customerOwners),
@@ -49,6 +55,6 @@ test.each([
   });
   expect(listed.map((c) => c.id).sort()).toEqual(allowed.map((c) => c.id).sort());
   if (key === "gm") expect(listed).toHaveLength(all.length);
-  if (key === "collections") expect(listed).toHaveLength(0);
+  if (who === "collections") expect(listed).toHaveLength(0);
   else expect(listed.length).toBeGreaterThan(0);
 });

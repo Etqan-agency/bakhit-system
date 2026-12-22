@@ -11,7 +11,7 @@ import {
   urgency,
 } from "@/lib/journey";
 import type { Stage } from "@/lib/labels";
-import type { Actor } from "@/lib/policy";
+import { type Actor, standsFor } from "@/lib/policy";
 import { db, type Tx } from "../db";
 import {
   branches,
@@ -334,7 +334,7 @@ const holdsAs = (actor: Actor, slots: ("account_manager" | "onboarding")[]) =>
       .where(
         and(
           eq(customerOwners.customerId, customers.id),
-          eq(customerOwners.userId, actor.id),
+          inArray(customerOwners.userId, standsFor(actor)),
           inArray(customerOwners.slot, slots),
         ),
       ),

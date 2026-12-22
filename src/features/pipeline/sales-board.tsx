@@ -42,8 +42,10 @@ type Props = {
   all: boolean;
   /** false for someone who only watches the department */
   editable: boolean;
+  /** BR-14, from the settings */
+  followUpAfter: number;
 };
-export function SalesBoard({ cards, choices, people, owners, editable, ...served }: Props) {
+export function SalesBoard({ cards, choices, people, owners, editable, followUpAfter, ...served }: Props) {
   const router = useRouter();
   const [{ owner, all }, setFilter] = useOptimistic<{ owner?: string; all: boolean }>(served);
   const [, load] = useTransition();
@@ -129,6 +131,7 @@ export function SalesBoard({ cards, choices, people, owners, editable, ...served
         render={(card) => (
           <Deal
             card={card}
+            followUpAfter={followUpAfter}
             menu={editable ? menu(card) : []}
             onOpen={() => setOpen(card.id)}
             onAssign={people.length > 0 ? () => setAssignment({ customers: [card], slot: "sales" }) : undefined}
@@ -142,8 +145,14 @@ export function SalesBoard({ cards, choices, people, owners, editable, ...served
   );
 }
 
-type DealProps = { card: SalesCard; menu: MenuItem[]; onOpen: () => void; onAssign?: () => void };
-function Deal({ card, menu, onOpen, onAssign }: DealProps) {
+type DealProps = {
+  card: SalesCard;
+  followUpAfter: number;
+  menu: MenuItem[];
+  onOpen: () => void;
+  onAssign?: () => void;
+};
+function Deal({ card, followUpAfter, menu, onOpen, onAssign }: DealProps) {
   const { deal, owner, latest } = card;
   const talked = deal.lastContactAt;
   const closed = deal.column === "won" || deal.column === "lost";
@@ -162,7 +171,7 @@ function Deal({ card, menu, onOpen, onAssign }: DealProps) {
         </span>
       )}
       <div className={styles.chips}>
-        {isDue(deal) && <Chip tone="bad">تحتاج متابعة</Chip>}
+        {isDue(deal, undefined, followUpAfter) && <Chip tone="bad">تحتاج متابعة</Chip>}
         {deal.column === "lost" && deal.lostReason && <Chip>{deal.lostReason}</Chip>}
         {card.source === "website" && <Chip tone="info">من الموقع</Chip>}
       </div>

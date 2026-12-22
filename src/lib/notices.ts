@@ -11,6 +11,9 @@ export type NoticeData = {
   "chat.reply": { by: string; roomId: string; text: string };
   "chat.added": { by: string; roomId: string; name: string };
   "note.replied": { by: string; note: string; reply: string | null };
+  nudge: { by: string; text: string | null };
+  "leave.added": { by: string; startsOn: string; endsOn: string; substitute: string | null };
+  "leave.cover": { name: string; startsOn: string; endsOn: string };
   "issue.assigned": { by: string; titles: string[] };
   "issue.reopened": { by: string; title: string };
   "issue.solved": { by: string; title: string; left: number };
@@ -23,6 +26,10 @@ export type NoticeData = {
 };
 export type NoticeType = keyof NoticeData;
 
+const span = (d: { startsOn: string; endsOn: string }) =>
+  d.startsOn === d.endsOn
+    ? `يوم ${formatDay(new Date(d.startsOn))}`
+    : `من ${formatDay(new Date(d.startsOn))} لـ ${formatDay(new Date(d.endsOn))}`;
 const sentences: { [K in NoticeType]: (d: NoticeData[K]) => string } = {
   "customer.assigned": (d) => `${d.by} سلّمك ${d.count > 1 ? customers(d.count) : "العميل ده"}`,
   "deals.quiet": (d) => `${deals(d.count)} محدش كلّم أصحابها من فترة. ابدأ بيها النهارده`,
@@ -30,6 +37,9 @@ const sentences: { [K in NoticeType]: (d: NoticeData[K]) => string } = {
   "chat.reply": (d) => `${d.by} رد على إعلانك: ${d.text}`,
   "chat.added": (d) => `${d.by} ضافك لمجموعة «${d.name}»`,
   "note.replied": (d) => (d.reply ? `${d.by} رد على «${d.note}»: ${d.reply}` : `${d.by} خلّص «${d.note}»`),
+  nudge: (d) => (d.text ? `${d.by} بيفكّرك: ${d.text}` : `${d.by} بيفكّرك تبص على شغل النهارده`),
+  "leave.added": (d) => `${d.by} سجّل إجازتك ${span(d)}${d.substitute ? `، وبديلك ${d.substitute}` : ""}`,
+  "leave.cover": (d) => `إنت بديل ${d.name} ${span(d)}. شغله هيظهر عندك وقتها`,
   "issue.assigned": (d) => `${d.by} سلّمك: ${d.titles.join("، ")}`,
   "issue.reopened": (d) => `«${d.title}» رجعت تاني، وفتحها ${d.by}`,
   "issue.solved": (d) => `${d.by} حل «${d.title}»${d.left ? `، ولسه فاضل ${issues(d.left)}` : ""}`,
@@ -47,6 +57,7 @@ export function describeNotice(type: string, data: unknown): string {
 /** Where to go to act on it */
 export function noticeHref(type: string, data: Record<string, unknown>, customerId: string | null): string {
   if (typeof data.roomId === "string") return `/chat/${data.roomId}`;
+  if (type === "nudge" || type.startsWith("leave.")) return "/board";
   if (type === "deals.quiet") return "/pipeline/sales";
   if (!customerId) return "/customers";
   if (type.startsWith("issue.")) return `/customers/${customerId}?tab=issues`;

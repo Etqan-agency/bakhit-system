@@ -37,9 +37,14 @@ export const FormError = ({ children }: { children: ReactNode }) =>
     </p>
   ) : null;
 
-export function Login({ returning, notice }: { returning: boolean; notice?: string }) {
+type Props = {
+  returning: boolean;
+  notice?: string /** came from the link in an invitation */;
+  invited?: { name: string; email: string };
+};
+export function Login({ returning, notice, invited }: Props) {
   const router = useRouter();
-  const [view, setView] = useState<View>("login");
+  const [view, setView] = useState<View>(invited ? "join" : "login");
   const [error, setError] = useState(notice ?? "");
   const [busy, setBusy] = useState(false);
   const [remember, setRemember] = useState(true);
@@ -124,18 +129,37 @@ export function Login({ returning, notice }: { returning: boolean; notice?: stri
             )}
             {view === "join" && (
               <Field label="الاسم بالكامل">
-                <Input name="name" required minLength={3} maxLength={80} autoComplete="name" />
+                <Input
+                  name="name"
+                  defaultValue={invited?.name}
+                  required
+                  minLength={3}
+                  maxLength={80}
+                  autoComplete="name"
+                />
               </Field>
             )}
             <Field label="البريد الإلكتروني">
-              <Input name="email" type="email" dir="ltr" required autoComplete="username" />
+              <Input
+                name="email"
+                type="email"
+                dir="ltr"
+                defaultValue={invited?.email}
+                required
+                autoComplete="username"
+              />
             </Field>
             {view !== "forgot" && (
               <Field label="كلمة المرور">
                 <PasswordInput isNew={view === "join"} />
               </Field>
             )}
-            {view === "join" && <small>8 حروف على الأقل. بعد ما تأكد بريدك، المدير بيوافق على انضمامك.</small>}
+            {view === "join" && (
+              <small>
+                8 حروف على الأقل.{" "}
+                {invited ? "بعد ما تأكد بريدك هتدخل على طول." : "بعد ما تأكد بريدك، المدير بيوافق على انضمامك."}
+              </small>
+            )}
             {view === "login" && (
               <div className="between">
                 <span className="row muted">

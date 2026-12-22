@@ -16,13 +16,13 @@ export async function signIn(page: Page, email: string, password = SEED_PASSWORD
   await page.getByRole("button", { name: "دخول", exact: true }).click();
 }
 
-export async function linkFromEmail(to: string): Promise<string> {
+export async function linkFromEmail(to: string, after = new Date(startedAt)): Promise<string> {
   let id: string | undefined;
   await expect
     .poll(async () => {
       const found = await (await fetch(`${MAILPIT}/search?query=${encodeURIComponent(`to:${to}`)}`)).json();
       // Mailpit keeps earlier runs, so only a letter from this one counts.
-      id = found.messages.find((m: { ID: string; Created: string }) => Date.parse(m.Created) >= startedAt)?.ID;
+      id = found.messages.find((m: { ID: string; Created: string }) => Date.parse(m.Created) >= after.getTime())?.ID;
       return id;
     })
     .toBeTruthy();

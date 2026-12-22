@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeftRight, Bell, Check, Plus, ShoppingBag, Trash2, TriangleAlert, Wallet } from "lucide-react";
+import { ArrowLeftRight, Bell, Check, Clock, Plus, ShoppingBag, Trash2, TriangleAlert, Wallet } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { NeedList } from "@/features/needs/needs";
 import { type Need, PRESENCE, type Presence } from "@/lib/needs";
@@ -218,6 +218,12 @@ export function Showcase() {
           <div className={styles.wrap}>
             <Button primary>أساسي</Button>
             <Button>عادي</Button>
+            <Menu
+              label="خيارات"
+              text="بقايمة"
+              icon={Clock}
+              items={[{ label: "بعد ساعة", icon: Clock, onSelect: () => notify("هترجعلك في وقتها") }]}
+            />
             <Button icon={Plus}>بأيقونة</Button>
             <Button disabled>مقفول</Button>
             <IconButton icon={Trash2} label="حذف" />

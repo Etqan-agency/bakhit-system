@@ -91,9 +91,9 @@ describe("customers", () => {
 });
 
 test("nobody manages their own account", () => {
-  expect(can(gm, "user.manage", { id: "me", departmentId: null })).toBe(false);
-  expect(can(manager, "user.manage", { id: "x", departmentId: "sales" })).toBe(true);
-  expect(can(manager, "user.manage", { id: "x", departmentId: "other" })).toBe(false);
+  expect(can(gm, "user.manage", { id: "me", departmentId: null, level: "gm" })).toBe(false);
+  expect(can(manager, "user.manage", { id: "x", departmentId: "sales", level: "employee" })).toBe(true);
+  expect(can(manager, "user.manage", { id: "x", departmentId: "other", level: "employee" })).toBe(false);
 });
 
 test("the menu shows each person only their own work", () => {

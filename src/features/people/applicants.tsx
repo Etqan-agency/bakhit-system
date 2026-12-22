@@ -2,13 +2,14 @@
 import { Check, UserPlus, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { timeAgo } from "@/lib/dates";
-import { FUNCTION, type JobFunction } from "@/lib/labels";
+import type { JobFunction } from "@/lib/labels";
 import { type Actor, can } from "@/lib/policy";
 import { Block } from "@/ui/interactive";
 import { Dialog } from "@/ui/overlays";
 import { Avatar, Button, Chip, Field, Select } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import { approve, reject } from "./actions";
+import { FunctionChecks } from "./functions";
 
 export type Applicant = {
   id: string;
@@ -91,17 +92,7 @@ export function Applicants({ actor, applicants, departments }: Props) {
           <Field label="القسم">
             <Select name="department" label="القسم" options={choices.map((d) => [d.id, d.name] as const)} />
           </Field>
-          <fieldset className="fieldset">
-            <legend>الوظائف (ممكن أكتر من واحدة)</legend>
-            <div className="checks">
-              {Object.entries(FUNCTION).map(([key, label]) => (
-                <label key={key}>
-                  <input type="checkbox" name="functions" value={key} />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <FunctionChecks />
           <small>هيدخل بصلاحية «موظف»: يشوف شغله هو بس.</small>
         </form>
       </Dialog>
@@ -118,7 +109,7 @@ export function Applicants({ actor, applicants, departments }: Props) {
             <Button
               primary
               disabled={busy}
-              onClick={() => open && run(() => reject({ userId: open.person.id }), finish("الطلب اترفض"))}
+              onClick={() => open && run(() => reject(open.person.id), finish("الطلب اترفض"))}
             >
               ارفض الطلب
             </Button>

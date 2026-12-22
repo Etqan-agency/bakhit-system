@@ -220,6 +220,7 @@ await db.transaction(async (tx) => {
         departmentId: departmentId(p.department),
         approvedAt: ago(300),
         createdAt: ago(301),
+        prefs: { tourDone: true },
       })),
       { name: "بسنت الغريب", email: email("new.employee"), emailVerified: true, createdAt: ago(0) },
       { name: "زياد مراد", email: "ziad.mourad@example.com", emailVerified: true, createdAt: ago(1) },
@@ -244,6 +245,10 @@ await db.transaction(async (tx) => {
     invitedBy: member("gm").id,
     expiresAt: new Date(now + 5 * DAY),
   });
+  await tx.insert(t.leaves).values([
+    { userId: member("collections").id, startsOn: day(1), endsOn: day(-1), note: "ظرف عائلي" },
+    { userId: member("sales2").id, startsOn: day(-6), endsOn: day(-9), substituteId: member("sales").id },
+  ]);
 
   type Person = ReturnType<typeof member>;
   const story: (typeof t.events.$inferInsert)[] = [];

@@ -3,18 +3,30 @@ import { EllipsisVertical, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { DropdownMenu } from "radix-ui";
 import { useState } from "react";
-import { IconButton } from "./primitives";
+import { Button, IconButton } from "./primitives";
 
 export type MenuItem = { label: string; icon: LucideIcon; onSelect: () => void };
 
 /** The rest of what can be done with one thing. Moves like the account menu. */
-export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
+type Props = {
+  label: string;
+  items: MenuItem[] /** a button with words instead of the three dots */;
+  text?: string;
+  icon?: LucideIcon;
+};
+export function Menu({ label, items, text, icon }: Props) {
   const [open, setOpen] = useState(false);
   if (!items.length) return null;
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen} dir="rtl" modal={false}>
       <DropdownMenu.Trigger asChild>
-        <IconButton icon={EllipsisVertical} label={label} />
+        {text ? (
+          <Button icon={icon} aria-label={label}>
+            {text}
+          </Button>
+        ) : (
+          <IconButton icon={EllipsisVertical} label={label} />
+        )}
       </DropdownMenu.Trigger>
       <AnimatePresence>
         {open && (
@@ -28,11 +40,11 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.16 }}
               >
-                {items.map(({ label: text, icon: Icon, onSelect }) => (
-                  <DropdownMenu.Item key={text} asChild onSelect={onSelect}>
+                {items.map(({ label: line, icon: Icon, onSelect }) => (
+                  <DropdownMenu.Item key={line} asChild onSelect={onSelect}>
                     <button type="button">
                       <Icon size={17} />
-                      {text}
+                      {line}
                     </button>
                   </DropdownMenu.Item>
                 ))}

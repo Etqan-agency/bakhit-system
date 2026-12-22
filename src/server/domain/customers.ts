@@ -19,9 +19,9 @@ import {
 import { latinDigits, normalizeArabic } from "@/lib/arabic";
 import { type CustomerQuery, PAGE_SIZE, type Quick } from "@/lib/customer-query";
 import { cairoDay } from "@/lib/dates";
-import { FOLLOW_UP_AFTER_DAYS, isExpired } from "@/lib/journey";
+import { isExpired } from "@/lib/journey";
 import { type JobFunction, NEEDS, RESPONSIBLE, type Slot, type Source, type Stage } from "@/lib/labels";
-import { type Action, type Actor, type CustomerRef, can, SLOT_FUNCTIONS } from "@/lib/policy";
+import { type Action, type Actor, type CustomerRef, can, SLOT_FUNCTIONS, standsFor } from "@/lib/policy";
 import { type Db, db, type Tx } from "../db";
 import {
   contacts,
@@ -31,6 +31,7 @@ import {
   deals,
   departments,
   issues,
+  leaves,
   notifications,
   onboardings,
   services,
@@ -41,7 +42,9 @@ import {
 } from "../db/schema";
 import { assertCan, DomainError } from "../errors";
 import { recordEvent } from "../events/record";
+import { standInsToday } from "./leaves";
 import { notify } from "./notices";
+import { followUpAfterSql } from "./settings";
 
 export const DEPARTMENTS_OF_STAGE: Record<Stage, string[]> = {
   sales: ["sales"],
@@ -68,7 +71,7 @@ export async function customerScope(actor: Actor): Promise<SQL | undefined> {
         .innerJoin(users, eq(users.id, customerOwners.userId))
         .where(and(eq(customerOwners.customerId, customers.id), condition)),
     );
-  const mine = ownedBy(eq(customerOwners.userId, actor.id));
+  const mine = ownedBy(inArray(customerOwners.userId, standsFor(actor)));
   const claims = (slot: Slot) => can(actor, "slot.claim", { slot });
   const vacant = (slot: Slot) =>
     notExists(
@@ -126,10 +129,13 @@ export async function whoMay(conn: Db, customerId: string, action: "customer.rea
     .where(eq(customerOwners.customerId, customerId));
   const people = await conn.select().from(users).where(eq(users.status, "active")).orderBy(asc(users.name));
   const functions = await conn.select().from(userFunctions);
+  const standIns = await standInsToday(conn);
   const ref = await customerRef(conn, customer, owners);
-  return people.filter((p) =>
-    can({ ...p, functions: functions.filter((f) => f.userId === p.id).map((f) => f.function) }, action, ref),
-  );
+  return people.filter((p) => {
+    const hats = functions.filter((f) => f.userId === p.id).map((f) => f.function);
+    const covers = standIns.filter((s) => s.substituteId === p.id).map((s) => s.userId);
+    return can({ ...p, functions: hats, covers }, action, ref);
+  });
 }
 
 /** Runs a change on one customer: locks it, checks the permission, and keeps change and history together. */
@@ -269,7 +275,7 @@ const onboardingIs = (column: "awaiting_pickup" | "awaiting_customer") =>
 const quick: Record<Quick, () => SQL> = {
   fresh: () => eq(deal.column, "new"),
   due: () =>
-    sql`(${deal.column} = 'follow_up' and (${deal.needsFollowUp} or (coalesce(${deal.lastContactAt}, ${customers.createdAt}) at time zone 'Africa/Cairo')::date < ${today()} - ${sql.raw(String(FOLLOW_UP_AFTER_DAYS))}))`,
+    sql`(${deal.column} = 'follow_up' and (${deal.needsFollowUp} or (coalesce(${deal.lastContactAt}, ${customers.createdAt}) at time zone 'Africa/Cairo')::date < ${today()} - ${followUpAfterSql}))`,
   lost: () => eq(deal.column, "lost"),
   pickup: () => onboardingIs("awaiting_pickup"),
   waiting: () => onboardingIs("awaiting_customer"),
@@ -471,7 +477,9 @@ export const listServices = () =>
     .orderBy(asc(services.sort));
 
 /** Active colleagues the actor may hand customers to: their own department, or everyone for the general manager. */
-export async function listAssignees(actor: Actor): Promise<{ id: string; name: string; functions: JobFunction[] }[]> {
+export async function listAssignees(
+  actor: Actor,
+): Promise<{ id: string; name: string; functions: JobFunction[]; away: boolean }[]> {
   if (actor.level === "employee") return [];
   return db
     .select({
@@ -480,6 +488,7 @@ export async function listAssignees(actor: Actor): Promise<{ id: string; name: s
       functions: sql<
         JobFunction[]
       >`array(select ${userFunctions.function}::text from ${userFunctions} where ${userFunctions.userId} = ${users.id})`,
+      away: sql<boolean>`exists (select 1 from ${leaves} where ${leaves.userId} = ${users.id} and ${cairoDay()}::date between ${leaves.startsOn} and ${leaves.endsOn})`,
     })
     .from(users)
     .where(
@@ -540,21 +549,33 @@ async function handOver(tx: Tx, actor: Actor, customerId: string, slot: Slot, us
   }
 }
 
-/** BR-10: a decision by a manager. Without a slot it fills whichever one the current stage needs. All or nothing. */
-export async function assignCustomers(actor: Actor, input: { customerIds: string[]; userId: string; slot?: Slot }) {
-  await db.transaction(async (all) => {
-    const handed: string[] = [];
+export type Handover = {
+  customerId: string;
+  userId: string;
+  /** left out: whichever role the current stage needs */
+  slot?: Slot;
+  /** who held it when the decision was made, null for nobody. If that changed meanwhile, this one is left alone. */
+  from?: string | null;
+};
+/** BR-10: a decision by a manager. All or nothing, and each colleague hears about it once. Returns how many moved. */
+export const handOut = (actor: Actor, list: Handover[]) =>
+  db.transaction(async (all) => {
+    const handed = new Map<string, string[]>();
+    let moved = 0;
     // A fixed order, so two managers assigning overlapping lists cannot deadlock.
-    for (const customerId of [...new Set(input.customerIds)].sort()) {
+    for (const { customerId, userId, from, ...wanted } of [...list].sort((a, b) =>
+      a.customerId < b.customerId ? -1 : 1,
+    )) {
       const assign = async (tx: Tx, customer: typeof customers.$inferSelect) => {
-        const slot = input.slot ?? RESPONSIBLE[customer.stage];
+        const slot = wanted.slot ?? RESPONSIBLE[customer.stage];
         if (!slot) throw new DomainError(`${customer.name}: الشغل معاه خلص، مش محتاج مسؤول.`);
-        const person = await assignee(tx, actor, input.userId, slot);
+        const person = await assignee(tx, actor, userId, slot);
         const [before] = await tx
           .select()
           .from(customerOwners)
           .where(and(eq(customerOwners.customerId, customerId), eq(customerOwners.slot, slot)));
         if (before?.userId === person.id) return;
+        if (from !== undefined && (before?.userId ?? null) !== from) return;
         if (slot === "operations" && !before) await mustBeCovered(tx, customerId);
         const owner = { userId: person.id, assignedBy: actor.id, assignedAt: new Date() };
         await tx
@@ -564,20 +585,27 @@ export async function assignCustomers(actor: Actor, input: { customerIds: string
         await handOver(tx, actor, customerId, slot, person.id);
         const data = { slot, userId: person.id, name: person.name };
         await recordEvent(tx, { type: "customer.assigned", actorId: actor.id, customerId, data });
+        moved++;
         // A specialist hears about the issues instead.
-        if (slot !== "technical") handed.push(customerId);
+        if (slot !== "technical") handed.set(person.id, [...(handed.get(person.id) ?? []), customerId]);
       };
       await changeCustomer(actor, customerId, "customer.assign", assign, all);
     }
-    const [first] = handed;
-    if (!first) return;
-    await notify(all, actor, [input.userId], {
-      type: "customer.assigned",
-      customerId: handed.length === 1 ? first : null,
-      data: { by: actor.name, count: handed.length },
-    });
+    for (const [userId, ids] of handed) {
+      const different = new Set(ids);
+      await notify(all, actor, [userId], {
+        type: "customer.assigned",
+        customerId: different.size === 1 ? (ids[0] as string) : null,
+        data: { by: actor.name, count: different.size },
+      });
+    }
+    return moved;
   });
-}
+export const assignCustomers = (actor: Actor, input: { customerIds: string[]; userId: string; slot?: Slot }) =>
+  handOut(
+    actor,
+    [...new Set(input.customerIds)].map((customerId) => ({ customerId, userId: input.userId, slot: input.slot })),
+  );
 
 /** BR-05: the first to claim wins; the database decides, not the order of clicks. */
 export async function claimSlot(actor: Actor, { customerId, slot }: { customerId: string; slot: Slot }) {

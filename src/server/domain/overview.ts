@@ -1,32 +1,36 @@
-import { and, count, desc, eq, isNotNull } from "drizzle-orm";
+import { and, count, desc, eq, isNotNull, ne } from "drizzle-orm";
 import type { Stage } from "@/lib/labels";
 import type { Actor } from "@/lib/policy";
 import { db } from "../db";
 import { customers, events, users } from "../db/schema";
 import { customerScope } from "./customers";
+import { notLost } from "./team";
 
-export async function overview(actor: Actor) {
-  const scope = await customerScope(actor);
-  const [byStage, latest] = await Promise.all([
-    db.select({ stage: customers.stage, total: count() }).from(customers).where(scope).groupBy(customers.stage),
-    db
-      .select({
-        id: events.id,
-        type: events.type,
-        data: events.data,
-        at: events.at,
-        customer: customers.name,
-        actor: users.name,
-      })
-      .from(events)
-      .innerJoin(customers, eq(customers.id, events.customerId))
-      .leftJoin(users, eq(users.id, events.actorId))
-      .where(and(isNotNull(events.customerId), scope))
-      .orderBy(desc(events.at))
-      .limit(6),
-  ]);
-  return {
-    byStage: Object.fromEntries(byStage.map((r) => [r.stage, r.total])) as Partial<Record<Stage, number>>,
-    latest,
-  };
+/** What happened last on the customers this person sees */
+export const latestEvents = async (actor: Actor) =>
+  db
+    .select({
+      id: events.id,
+      type: events.type,
+      data: events.data,
+      at: events.at,
+      customer: customers.name,
+      actor: users.name,
+    })
+    .from(events)
+    .innerJoin(customers, eq(customers.id, events.customerId))
+    .leftJoin(users, eq(users.id, events.actorId))
+    .where(and(isNotNull(events.customerId), await customerScope(actor)))
+    .orderBy(desc(events.at))
+    .limit(6);
+export type Latest = Awaited<ReturnType<typeof latestEvents>>;
+
+/** "المسار": how many customers this person sees in each stage, without the lost and the finished */
+export async function stagesOf(actor: Actor): Promise<Partial<Record<Stage, number>>> {
+  const rows = await db
+    .select({ stage: customers.stage, n: count() })
+    .from(customers)
+    .where(and(await customerScope(actor), ne(customers.stage, "done"), notLost))
+    .groupBy(customers.stage);
+  return Object.fromEntries(rows.map((r) => [r.stage, r.n]));
 }

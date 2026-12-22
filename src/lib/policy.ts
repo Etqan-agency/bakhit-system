@@ -12,9 +12,11 @@ export type Actor = {
   level: Level;
   departmentId: string | null;
   functions: JobFunction[];
+  /** colleagues on leave today who named this person their substitute: their customers are theirs too, meanwhile */
+  covers?: string[];
 };
 
-type Person = { id: string; departmentId: string | null };
+type Person = { id: string; departmentId: string | null; level: Level };
 type Applicant = { isCompanyEmail: boolean; emailVerified: boolean };
 export type CustomerRef = {
   owners: { id: string; slot: Slot; departmentId?: string | null }[];
@@ -28,6 +30,8 @@ type Resources = {
   "user.approve": Applicant;
   "user.manage": Person;
   "user.view_board": Person;
+  "user.promote": Person;
+  "leave.manage": Person;
   "user.invite": { departmentId: string };
   "team.read": undefined;
   "settings.manage": undefined;
@@ -72,12 +76,17 @@ const isGm = (a: Actor) => a.level === "gm";
 const has = (a: Actor, ...fns: JobFunction[]) => fns.some((f) => a.functions.includes(f));
 const manages = (a: Actor, departmentId: string | null) =>
   isGm(a) || (a.level === "dept_manager" && departmentId !== null && a.departmentId === departmentId);
+/** Of two managers in one department, neither manages the other. */
+const leads = (a: Actor, r: Person) =>
+  isGm(a) || (manages(a, r.departmentId) && (r.level === "employee" || r.level === "dept_viewer"));
 const managesAny = (a: Actor, ids: string[]) => isGm(a) || ids.some((id) => manages(a, id));
 const seesDepartment = (a: Actor, ids: string[]) =>
   managesAny(a, ids) || (a.level === "dept_viewer" && a.departmentId !== null && ids.includes(a.departmentId));
 
+/** Themselves, and whoever they stand in for today. The SQL twins use it as well. */
+export const standsFor = (a: Actor) => [a.id, ...(a.covers ?? [])];
 const holds = (a: Actor, r: CustomerRef, ...slots: Slot[]) =>
-  r.owners.some((o) => o.id === a.id && (!slots.length || slots.includes(o.slot)));
+  r.owners.some((o) => standsFor(a).includes(o.id) && (!slots.length || slots.includes(o.slot)));
 
 const collectsAll = (a: Actor) => isGm(a) || has(a, "collections");
 const payers = (r: CustomerRef) =>
@@ -89,8 +98,11 @@ const mayClaim = (a: Actor, slot: Slot) => slot !== "sales" && has(a, ...SLOT_FU
 const rules: { [K in Action]: (actor: Actor, resource: Resources[K]) => boolean } = {
   // Company addresses are vouched for by a department manager; anything else needs the general manager.
   "user.approve": (a, r) => r.emailVerified && (isGm(a) || (a.level === "dept_manager" && r.isCompanyEmail)),
-  "user.manage": (a, r) => a.id !== r.id && manages(a, r.departmentId),
-  "user.view_board": (a, r) => a.id !== r.id && manages(a, r.departmentId),
+  "user.manage": (a, r) => a.id !== r.id && leads(a, r),
+  "user.view_board": (a, r) => a.id !== r.id && leads(a, r),
+  // Who is a manager, and of what, is not decided inside the department.
+  "user.promote": (a, r) => a.id !== r.id && isGm(a),
+  "leave.manage": (a, r) => leads(a, r) || (a.id === r.id && a.level === "dept_manager"),
   "user.invite": (a, r) => manages(a, r.departmentId),
   "team.read": (a) => a.level !== "employee",
   "settings.manage": isGm,

@@ -1,7 +1,7 @@
-import { and, asc, count, desc, eq, gte, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { cairoDay } from "@/lib/dates";
 import type { IssueType, Slot } from "@/lib/labels";
-import { type Actor, REQUESTERS } from "@/lib/policy";
+import { type Actor, REQUESTERS, standsFor } from "@/lib/policy";
 import { db, type Tx } from "../db";
 import { customerOwners, customers, issues, userFunctions, users } from "../db/schema";
 import { DomainError } from "../errors";
@@ -64,7 +64,7 @@ export async function issuesDesk(actor: Actor) {
         readable: scope ? sql<boolean>`(${scope})` : sql<boolean>`true`,
         slots: sql<
           Slot[]
-        >`array(select ${customerOwners.slot}::text from ${customerOwners} where ${customerOwners.customerId} = ${customers.id} and ${customerOwners.userId} = ${actor.id})`,
+        >`array(select ${customerOwners.slot}::text from ${customerOwners} where ${customerOwners.customerId} = ${customers.id} and ${inArray(customerOwners.userId, standsFor(actor))})`,
       })
       .from(issues)
       .innerJoin(customers, eq(customers.id, issues.customerId))

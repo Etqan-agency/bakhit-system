@@ -2,7 +2,7 @@ import { and, asc, desc, eq, exists, gte, inArray, lte, ne, or, sql } from "driz
 import { addDays, addMonths, cairoDay, earlierDay, laterDay, monthOf } from "@/lib/dates";
 import { daysBetween } from "@/lib/journey";
 import { WORKING } from "@/lib/labels";
-import type { Actor } from "@/lib/policy";
+import { type Actor, standsFor } from "@/lib/policy";
 import { db, type Tx } from "../db";
 import { customerOwners, customers, monthlyReports, subscriptions, users } from "../db/schema";
 import { DomainError } from "../errors";
@@ -54,7 +54,7 @@ const heldBy = (actor: Actor, slot: "operations" | "account_manager") =>
         and(
           eq(customerOwners.customerId, customers.id),
           eq(customerOwners.slot, slot),
-          eq(customerOwners.userId, actor.id),
+          inArray(customerOwners.userId, standsFor(actor)),
         ),
       ),
   )}`;

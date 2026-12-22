@@ -69,7 +69,7 @@ test("a note reaches the employee live, and the answer comes back", async ({ bro
   await expect(note).toBeVisible();
   await expect(note.getByRole("button", { name: "تم", exact: true })).toHaveCount(0);
   await note.getByRole("button", { name: "رد" }).click();
-  await employee.getByLabel("الرد").fill("أيوه، امبارح");
+  await employee.getByRole("textbox", { name: "الرد" }).fill("أيوه، امبارح");
   await employee.getByRole("button", { name: "ابعت الرد" }).click();
   await expect(note).toHaveCount(0);
   await expect(boss.getByText("↩ أيوه، امبارح")).toBeVisible();

@@ -1,10 +1,11 @@
 "use client";
-import { Check, ChevronDown, LogOut, Plus, Search } from "lucide-react";
+import { Check, ChevronDown, Compass, LogOut, Moon, Plus, Search, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Popover } from "radix-ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { authClient } from "@/features/auth/client";
+import { prefs as savePrefs } from "@/features/board/actions";
 import { presence as savePresence } from "@/features/needs/actions";
 import { Bell } from "@/features/needs/bell";
 import { Quick, useQuick } from "@/features/needs/quick";
@@ -13,12 +14,13 @@ import type { NavPage } from "@/lib/nav";
 import { PRESENCE, type Presence } from "@/lib/needs";
 import type { Actor } from "@/lib/policy";
 import type { Desk } from "@/server/desk";
-import { Keys } from "../interactive";
+import { Keys, Switch } from "../interactive";
 import { type TextSize, usePreferences } from "../preferences";
 import { Face, PresenceDot } from "../presence";
 import { useRun } from "../use-run";
 import { Palette, usePalette } from "./palette";
 import styles from "./topbar.module.css";
+import { Tour } from "./tour";
 
 const SIZES = [
   ["small", "صغير"],
@@ -32,8 +34,20 @@ export function Topbar({ user, desk, pages }: Props) {
   const { run } = useRun();
   const palette = usePalette();
   const router = useRouter();
-  const { size, setSize } = usePreferences();
+  const { size, setSize, theme, toggleTheme } = usePreferences();
   const [menu, setMenu] = useState(false);
+  const [tour, setTour] = useState(false);
+  // The first day at work opens with it, once the page has settled.
+  const fresh = usePathname() === "/board" && desk.prefs.tourDone !== true;
+  useEffect(() => {
+    if (!fresh) return;
+    const wait = setTimeout(() => setTour(true), 1200);
+    return () => clearTimeout(wait);
+  }, [fresh]);
+  const endTour = () => {
+    setTour(false);
+    if (desk.prefs.tourDone !== true) run(() => savePrefs({ tourDone: true }));
+  };
 
   const signOut = async () => {
     await authClient.signOut();
@@ -110,7 +124,29 @@ export function Topbar({ user, desk, pages }: Props) {
                       <span>حجم الخط</span>
                       <Keys label="حجم الخط" value={size} onChange={setSize} options={SIZES} />
                     </div>
+                    <div className={`setting ${styles.setting}`}>
+                      <span>ملخص الصباح</span>
+                      <Switch
+                        label="ملخص الصباح"
+                        checked={desk.prefs.morningSummary !== false}
+                        onChange={(on) => run(() => savePrefs({ morningSummary: on }))}
+                      />
+                    </div>
                     <hr />
+                    <button type="button" onClick={(e) => toggleTheme(e.currentTarget)}>
+                      {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+                      {theme === "dark" ? "المظهر الفاتح" : "المظهر الغامق"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenu(false);
+                        setTour(true);
+                      }}
+                    >
+                      <Compass size={17} />
+                      جولة تعريفية
+                    </button>
                     <button type="button" onClick={signOut}>
                       <LogOut size={17} />
                       تسجيل الخروج
@@ -124,6 +160,7 @@ export function Topbar({ user, desk, pages }: Props) {
       </motion.div>
       <Palette {...palette} pages={pages} />
       <Quick {...quick} />
+      <Tour open={tour} close={endTour} />
     </>
   );
 }

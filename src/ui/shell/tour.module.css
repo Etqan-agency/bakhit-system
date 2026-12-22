@@ -1,0 +1,19 @@
+.spot {
+  position: fixed;
+  z-index: 60;
+  border-radius: 16px;
+  box-shadow: 0 0 0 200vmax #060b35a6;
+  pointer-events: none;
+}
+.card:global(.dialog) {
+  position: fixed;
+  z-index: 61;
+  top: 0;
+  left: 0;
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+.card h2 {
+  font-size: 16px;
+}

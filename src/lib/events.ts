@@ -1,5 +1,5 @@
 import { formatDay, formatMonth } from "./dates";
-import { ISSUE, type IssueType, SLOT, type Slot } from "./labels";
+import { FUNCTION, ISSUE, type IssueType, type JobFunction, LEVEL, type Level, SLOT, type Slot } from "./labels";
 import { formatPounds } from "./money";
 
 type Terms = { plan: string; value: number };
@@ -18,6 +18,22 @@ export type EventData = {
   "user.approved": { userId: string; name: string };
   "user.rejected": { userId: string; name: string };
   "user.joined_by_invitation": { userId: string; name: string };
+  "user.updated": {
+    userId: string;
+    name: string;
+    level?: { from: Level; to: Level };
+    department?: { from: string | null; to: string | null };
+    functions?: { from: JobFunction[]; to: JobFunction[] };
+  };
+  "user.disabled": { userId: string; name: string };
+  "user.enabled": { userId: string; name: string };
+  "user.invited": { name: string; email: string };
+  "invitation.revoked": { name: string; email: string };
+  "leave.added": { userId: string; name: string; startsOn: string; endsOn: string; substitute: string | null };
+  "leave.removed": { userId: string; name: string; startsOn: string; endsOn: string };
+  /** a manager opened the board of an employee as they see it */
+  "board.viewed": { userId: string; name: string };
+  "settings.changed": { what: string };
   "customer.created": { source: string };
   "customer.assigned": { slot: Slot; userId: string; name: string };
   "customer.claimed": { slot: Slot };
@@ -73,10 +89,28 @@ export type EventData = {
 };
 export type EventType = keyof EventData;
 
+const hats = (fns: JobFunction[]) => fns.map((f) => FUNCTION[f]).join("، ") || "من غير وظيفة";
+
 const sentences: { [K in EventType]: (d: EventData[K]) => string } = {
   "user.approved": (d) => `فعّل حساب ${d.name}`,
   "user.rejected": (d) => `رفض طلب انضمام ${d.name}`,
   "user.joined_by_invitation": () => "انضم للفريق بدعوة",
+  "user.updated": (d) =>
+    `عدّل ${d.name}: ${[
+      d.level && `الصلاحية من ${LEVEL[d.level.from]} لـ ${LEVEL[d.level.to]}`,
+      d.department && `القسم من ${d.department.from ?? "كل الأقسام"} لـ ${d.department.to ?? "كل الأقسام"}`,
+      d.functions && `الوظائف بقت ${hats(d.functions.to)}`,
+    ]
+      .filter(Boolean)
+      .join("، ")}`,
+  "user.disabled": (d) => `وقّف حساب ${d.name}`,
+  "user.enabled": (d) => `رجّع حساب ${d.name}`,
+  "user.invited": (d) => `دعا ${d.name} (${d.email})`,
+  "invitation.revoked": (d) => `لغى دعوة ${d.name}`,
+  "leave.added": (d) => `سجّل إجازة ${d.name} ${term(d)}${d.substitute ? `، والبديل ${d.substitute}` : ""}`,
+  "leave.removed": (d) => `لغى إجازة ${d.name} ${term(d)}`,
+  "board.viewed": (d) => `فتح لوحة ${d.name}`,
+  "settings.changed": (d) => d.what,
   "customer.created": (d) => (d.source === "website" ? "عميل جديد وصل من الموقع" : "ضاف العميل"),
   "customer.assigned": (d) => `خلّى ${d.name} ${SLOT[d.slot]}`,
   "customer.claimed": (d) => `استلم العميل: ${SLOT[d.slot]}`,

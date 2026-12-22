@@ -36,7 +36,43 @@ test("from a new account to the first day at work", async ({ page, browser }) =>
 
   await page.getByRole("button", { name: "شوف الحالة" }).click();
   await expect(page).toHaveURL(/\/board$/);
-  await expect(page.getByRole("heading", { name: /يا نورهان/ })).toBeVisible();
+  // The first day opens with the tour, and once skipped it never comes back by itself.
+  const tour = page.getByRole("dialog", { name: "أهلًا بيك" });
+  await expect(tour).toBeVisible();
+  await tour.getByRole("button", { name: "اللي بعده" }).click();
+  await page.getByRole("button", { name: "تخطّي" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: /يا نورهان/ })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: /يا نورهان/ })).toBeVisible();
+  await page.waitForTimeout(1_800);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("an invited employee is in without an approval", async ({ page, browser }) => {
+  const email = `guest-${randomUUID().slice(0, 8)}@example.com`;
+  const manager = await (await browser.newContext()).newPage();
+  await signIn(manager, "relationship.manager@abdallah-bakhit.com");
+  await expect(manager).toHaveURL(/\/board$/);
+  await manager.goto("/team/invitations");
+  await manager.getByRole("button", { name: "دعوة موظف" }).click();
+  const dialog = manager.getByRole("dialog");
+  await dialog.getByLabel("الاسم بالكامل").fill("سلمى الدعوة");
+  await dialog.getByLabel("البريد الإلكتروني").fill(email);
+  await dialog.locator(".checks label", { hasText: "التجهيز" }).click();
+  await dialog.getByRole("button", { name: "ابعت الدعوة" }).click();
+  await expect(manager.getByRole("row", { name: /سلمى الدعوة/ })).toContainText("مستني يقبل");
+
+  await page.goto(await linkFromEmail(email));
+  await expect(page.getByLabel("البريد الإلكتروني")).toHaveValue(email);
+  await expect(page.getByLabel("الاسم بالكامل")).toHaveValue("سلمى الدعوة");
+  await page.getByLabel("كلمة المرور", { exact: true }).fill(`Safe-${randomUUID()}`);
+  const invitedAt = new Date();
+  await page.getByRole("button", { name: "إنشاء الحساب" }).click();
+  await expect(page.getByRole("heading", { name: "شوف بريدك" })).toBeVisible();
+  await page.goto(await linkFromEmail(email, invitedAt));
+  await expect(page).toHaveURL(/\/board$/);
 });
 
 test("an employee sees only their own part of the system", async ({ page }) => {

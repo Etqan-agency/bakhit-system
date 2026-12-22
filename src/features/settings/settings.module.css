@@ -1,0 +1,65 @@
+.lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+.list {
+  display: grid;
+  gap: 10px;
+}
+.list ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 5px 10px;
+  border-radius: var(--r);
+  background: var(--fill);
+}
+.list li > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.list li[data-off="true"] strong {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.list li :global(.switch) {
+  margin-inline-start: 6px;
+}
+.edit,
+.add,
+.days {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.edit > :first-child,
+.add > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.add :global(.input:has([type="number"])),
+.days :global(.input) {
+  flex: none;
+  width: 84px;
+}
+@media (width <= 899px) {
+  .lists {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .add {
+    flex-wrap: wrap;
+  }
+  .add > :first-child {
+    flex-basis: 100%;
+  }
+}

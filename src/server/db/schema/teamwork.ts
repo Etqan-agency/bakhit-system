@@ -162,7 +162,7 @@ export const snoozes = pgTable(
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    /** Stable key of what was put off: `notice:<id>`, `note:<id>`, `reminder:<id>` or `announcement:<id>` */
+    /** Stable key of what was put off: `<kind>:<id>` of a need or of work on the board, `now:<key>` for a suggestion that was not useful, or `morning` for the summary */
     itemKey: text().notNull(),
     until: timestamp({ withTimezone: true }).notNull(),
   },
