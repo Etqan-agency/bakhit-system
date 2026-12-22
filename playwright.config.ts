@@ -1,0 +1,23 @@
+import { defineConfig } from "@playwright/test";
+import { testEnv } from "./tests/env";
+
+/** Runs the production build on its own port and database. `pnpm e2e` builds first. */
+export default defineConfig({
+  testDir: "e2e",
+  workers: 2,
+  fullyParallel: true,
+  // The installed Chrome, so there is no separate browser to download.
+  use: {
+    channel: "chrome",
+    baseURL: testEnv.APP_URL,
+    locale: "ar-EG",
+    actionTimeout: 5_000,
+    trace: "retain-on-failure",
+  },
+  webServer: {
+    command: "tsx e2e/prepare.ts && next start -p 3101",
+    url: `${testEnv.APP_URL}/login`,
+    env: testEnv,
+    reuseExistingServer: false,
+  },
+});

@@ -1,0 +1,237 @@
+/* What the CRM needs on top of system.css, in the same language. system.css itself stays a faithful copy. */
+.logo.white use,
+[data-theme="dark"] .logo use {
+  fill: #fff;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A pressable metric is a button, which would otherwise shrink to its text */
+.metric {
+  width: 100%;
+}
+
+/* The last label leans inwards for long ranges; with every label shown it would hit its neighbour */
+.days.all small:last-child {
+  justify-content: center;
+}
+
+/* Text size preference. The rail is drawn in fixed pixels, so only reading surfaces scale. */
+[data-size="small"] :is(.content, .dialog .body) {
+  zoom: 0.92;
+}
+[data-size="large"] :is(.content, .dialog .body) {
+  zoom: 1.14;
+}
+
+/* Radix renders the overlay and the dialog as siblings */
+.stage {
+  z-index: 41;
+  pointer-events: none;
+  place-items: center;
+  padding: 16px;
+  display: grid;
+  position: fixed;
+  inset: 0;
+}
+.stage > * {
+  pointer-events: auto;
+}
+.palette {
+  align-self: start;
+}
+.drawer {
+  z-index: 41;
+  width: min(420px, 100vw - 24px);
+  max-height: none;
+  position: fixed;
+  top: 12px;
+  bottom: 12px;
+  left: 12px;
+}
+.drawer .body {
+  flex: 1;
+}
+
+.toast[data-bad="true"] svg {
+  color: var(--rose);
+}
+[data-theme="dark"] .toast[data-bad="true"] svg {
+  color: #c4262e;
+}
+
+.field-error,
+.form-error {
+  color: #b3202a;
+  font-weight: 600;
+}
+[data-theme="dark"] :is(.field-error, .form-error) {
+  color: var(--rose);
+}
+.form-error {
+  background: #ffabac40;
+  border-radius: var(--r);
+  padding: 9px 12px;
+  font-size: 12.5px;
+}
+
+.tabs {
+  scrollbar-width: none;
+  background: var(--card);
+  border-radius: var(--r-lg);
+  gap: 2px;
+  padding: 4px;
+  display: flex;
+  overflow-x: auto;
+}
+.tabs button {
+  white-space: nowrap;
+  min-height: 32px;
+  color: var(--muted);
+  border-radius: var(--r);
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  font-weight: 600;
+  display: flex;
+  position: relative;
+}
+.tabs button > :not(.pill) {
+  position: relative;
+}
+.tabs button:hover,
+.tabs button[aria-selected="true"] {
+  color: var(--ink);
+}
+.tabs .pill {
+  background: var(--fill-2);
+  border-radius: var(--r);
+  position: absolute;
+  inset: 0;
+}
+
+.empty-state {
+  text-align: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 56px 20px;
+  display: grid;
+}
+.empty-state .pit {
+  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+}
+.empty-state p {
+  max-width: 44ch;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--fill) 25%, var(--fill-2) 50%, var(--fill) 75%) 0 0 / 300% 100%;
+  border-radius: 8px;
+  animation: 1.6s linear infinite shimmer;
+  display: block;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+.menu hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 5px 4px;
+}
+.menu.wide {
+  width: 236px;
+}
+.menu .setting {
+  border: 0;
+  padding: 6px 10px;
+}
+.banner .burst {
+  opacity: 0.18;
+  height: auto;
+  inset-inline-end: -36px;
+  width: 300px;
+  position: absolute;
+  top: -24px;
+  translate: none;
+}
+.checks {
+  flex-wrap: wrap;
+  gap: 6px;
+  display: flex;
+}
+.checks label {
+  background: var(--fill);
+  border-radius: var(--r);
+  cursor: pointer;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: flex;
+}
+.checks label:has(:checked) {
+  background: var(--blue);
+  color: #fff;
+}
+.checks label:has(:focus-visible) {
+  outline: 2px solid var(--data);
+  outline-offset: 2px;
+}
+.checks input {
+  opacity: 0;
+  width: 0;
+  margin: 0;
+}
+.fieldset {
+  border: 0;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.fieldset legend {
+  padding: 0 0 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+@media (width <= 899px) {
+  .stat-row.wrap {
+    flex-wrap: wrap;
+  }
+  .stat-row.wrap .duo {
+    overflow-wrap: anywhere;
+    flex: 1 0 calc(100% - 60px);
+  }
+  .stat-row.wrap .btn {
+    flex: 1;
+  }
+  .drawer {
+    inset-inline: 0;
+    border-radius: 16px 16px 0 0;
+    width: auto;
+    top: 40px;
+    bottom: 0;
+  }
+  .tabs button {
+    min-height: 38px;
+  }
+  .menu button {
+    min-height: 40px;
+  }
+}

@@ -1,0 +1,32 @@
+export const TIME_ZONE = "Africa/Cairo";
+const LOCALE = "ar-EG-u-nu-latn";
+
+const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE });
+
+/** Calendar day in Cairo as YYYY-MM-DD */
+export const cairoDay = (at: Date = new Date()): string => dayKey.format(at);
+
+export const formatDay = (at: Date, withYear = false): string =>
+  at.toLocaleDateString(LOCALE, {
+    timeZone: TIME_ZONE,
+    day: "numeric",
+    month: "long",
+    ...(withYear && { year: "numeric" }),
+  });
+
+export const formatWeekday = (at: Date): string =>
+  at.toLocaleDateString(LOCALE, { timeZone: TIME_ZONE, weekday: "long", day: "numeric", month: "long" });
+
+export function greeting(at: Date = new Date()): string {
+  const hour = Number(at.toLocaleString("en-US", { timeZone: TIME_ZONE, hour: "numeric", hourCycle: "h23" }));
+  return hour >= 4 && hour < 12 ? "صباح الخير" : "مساء الخير";
+}
+
+const relative = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" });
+export function timeAgo(at: Date, now: Date = new Date()): string {
+  const minutes = Math.round((at.getTime() - now.getTime()) / 60_000);
+  if (Math.abs(minutes) < 60) return relative.format(minutes, "minute");
+  const hours = Math.round(minutes / 60);
+  if (Math.abs(hours) < 24) return relative.format(hours, "hour");
+  return relative.format(Math.round(hours / 24), "day");
+}

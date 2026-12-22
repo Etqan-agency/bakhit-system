@@ -1,0 +1,81 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
+import { linkFromEmail, signIn } from "./helpers";
+
+test("from a new account to the first day at work", async ({ page, browser }) => {
+  const name = "نورهان التجربة";
+  const email = `norhan-${randomUUID().slice(0, 8)}@abdallah-bakhit.com`;
+  const password = `Safe-${randomUUID()}`;
+
+  await page.goto("/login");
+  await page.getByRole("button", { name: "حساب موظف جديد" }).click();
+  await page.getByLabel("الاسم بالكامل").fill(name);
+  await page.getByLabel("البريد الإلكتروني").fill(email);
+  await page.getByLabel("كلمة المرور", { exact: true }).fill("password123");
+  await page.getByRole("button", { name: "إنشاء الحساب" }).click();
+  await expect(page.locator(".form-error")).toContainText("تسريبات");
+
+  await page.getByLabel("كلمة المرور", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "إنشاء الحساب" }).click();
+  await expect(page.getByRole("heading", { name: "شوف بريدك" })).toBeVisible();
+
+  await page.goto(await linkFromEmail(email));
+  await expect(page).toHaveURL(/\/pending$/);
+  await page.goto("/board");
+  await expect(page, "nothing opens before approval").toHaveURL(/\/pending$/);
+
+  const manager = await (await browser.newContext()).newPage();
+  await signIn(manager, "operations.manager@abdallah-bakhit.com");
+  await expect(manager).toHaveURL(/\/board$/);
+  await manager.goto("/team/members");
+  await manager.locator(".stat-row", { hasText: email }).getByRole("button", { name: "موافقة" }).click();
+  const dialog = manager.getByRole("dialog");
+  await dialog.locator(".checks label", { hasText: "التشغيل" }).click();
+  await dialog.getByRole("button", { name: "موافقة" }).click();
+  await expect(manager.getByRole("cell", { name }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "شوف الحالة" }).click();
+  await expect(page).toHaveURL(/\/board$/);
+  await expect(page.getByRole("heading", { name: /يا نورهان/ })).toBeVisible();
+});
+
+test("an employee sees only their own part of the system", async ({ page }) => {
+  await signIn(page, "sales@abdallah-bakhit.com");
+  await expect(page).toHaveURL(/\/board$/);
+  await expect(page.getByRole("link", { name: "الفريق" })).toHaveCount(0);
+  for (const path of ["/team/members", "/design", "/pipeline/operations"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "مش لاقيين الصفحة دي" }), path).toBeVisible();
+  }
+});
+
+test("a forgotten password is replaced through email", async ({ page }) => {
+  const email = "sales2@abdallah-bakhit.com";
+  const password = `New-${randomUUID()}`;
+  await page.goto("/login");
+  await page.getByRole("button", { name: "نسيت كلمة المرور؟" }).click();
+  await page.getByLabel("البريد الإلكتروني").fill(email);
+  await page.getByRole("button", { name: "ابعتلي لينك" }).click();
+  await expect(page.getByRole("heading", { name: "شوف بريدك" })).toBeVisible();
+  await page.goto(await linkFromEmail(email));
+  await page.getByLabel("كلمة المرور الجديدة", { exact: true }).fill(password);
+  await page.locator("button[type=submit]").click();
+  await expect(page).toHaveURL(/\/login/);
+  await signIn(page, email);
+  await expect(page.locator(".form-error")).toContainText("مش صح");
+  await signIn(page, email, password);
+  await expect(page).toHaveURL(/\/board$/);
+});
+
+test("a rejected applicant cannot get in", async ({ page, browser }) => {
+  const email = "ziad.mourad@example.com";
+  await signIn(page, "gm@abdallah-bakhit.com");
+  await expect(page).toHaveURL(/\/board$/);
+  await page.goto("/team/members");
+  await page.locator(".stat-row", { hasText: email }).getByRole("button", { name: "رفض" }).click();
+  await page.getByRole("button", { name: "ارفض الطلب" }).click();
+  await expect(page.locator(".stat-row", { hasText: email })).toHaveCount(0);
+  const applicant = await (await browser.newContext()).newPage();
+  await signIn(applicant, email);
+  await expect(applicant.locator(".form-error")).toContainText("مش مفعّل");
+});
