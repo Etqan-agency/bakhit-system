@@ -1,36 +1,51 @@
 "use client";
 import { Paperclip, Send, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { normalizeArabic } from "@/lib/arabic";
 import { mentionedIn, mentionQuery } from "@/lib/chat";
 import type { Conversation } from "@/server/domain/chat";
 import { Face } from "@/ui/presence";
 import { Button, IconButton } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
-import { send } from "./actions";
+import { edit, send } from "./actions";
 import styles from "./chat.module.css";
 
 const SUGGESTED = 6;
+type Person = { id: string; name: string };
 type Props = {
   roomId: string;
   people: Conversation["people"];
   label: string;
   replyToId?: string;
   onSent?: () => void;
+  /** a message that was sent already: this writes it again. `again`: everyone may be asked to look once more. */
+  editing?: { id: string; body: string; called: Person[]; hasFiles: boolean; again: boolean };
+  onCancel?: () => void;
   /** shown in the conversation until the real one arrives */
   onSending?: (body: string) => void;
 };
 
 /** Enter sends, Shift+Enter starts a line, @ calls a colleague. */
-export function Composer({ roomId, people, label, replyToId, onSent, onSending }: Props) {
+export function Composer({ roomId, people, label, replyToId, editing, onCancel, onSent, onSending }: Props) {
   const router = useRouter();
   const { run, busy } = useRun();
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(editing?.body ?? "");
+  const [again, setAgain] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [asking, setAsking] = useState<string | null>(null);
   const [at, setAt] = useState(0);
   const area = useRef<HTMLTextAreaElement>(null);
+  // Whoever chose to change a message writes at its end.
+  const changing = editing !== undefined;
+  useEffect(() => {
+    const el = area.current;
+    if (!changing || !el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    el.form?.scrollIntoView({ block: "nearest" });
+  }, [changing]);
+  const empty = !body.trim() && !files.length && !editing?.hasFiles;
   const needle = asking === null ? null : normalizeArabic(asking);
   const suggested =
     needle === null
@@ -62,7 +77,12 @@ export function Composer({ roomId, people, label, replyToId, onSent, onSending }
   };
   const submit = () => {
     const text = body.trim();
-    if (busy || (!text && !files.length)) return;
+    if (busy || empty) return;
+    if (editing) {
+      // Someone who was called in it stays called, also when they no longer read this room.
+      const mentions = mentionedIn(text, [...people, ...editing.called]);
+      return run(() => edit({ id: editing.id, body: text, mentions, again }), onSent);
+    }
     const message = { body: text, mentions: mentionedIn(text, people), replyToId: replyToId ?? null };
     run(async () => {
       if (!files.length) {
@@ -105,6 +125,7 @@ export function Composer({ roomId, people, label, replyToId, onSent, onSending }
       }
       if (e.key === "Escape") return setAsking(null);
     }
+    if (e.key === "Escape" && onCancel) return onCancel();
     // A phone keyboard has no Shift+Enter, so there Enter stays a new line.
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(pointer: fine)").matches) {
       e.preventDefault();
@@ -157,22 +178,32 @@ export function Composer({ roomId, people, label, replyToId, onSent, onSending }
           ))}
         </div>
       )}
+      {editing?.again && (
+        <div className="checks">
+          <label>
+            <input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} />
+            خلّي الكل يطّلع عليه تاني
+          </label>
+        </div>
+      )}
       <div className={styles.line}>
-        <label className="btn icon file-pick" title="ارفق ملف">
-          <Paperclip size={16} />
-          <span className="sr-only">ارفق ملف</span>
-          <input
-            type="file"
-            multiple
-            disabled={busy}
-            onChange={(e) => {
-              // Read now: clearing the field below empties its list.
-              const picked = [...(e.target.files ?? [])];
-              setFiles((all) => [...all, ...picked]);
-              e.target.value = "";
-            }}
-          />
-        </label>
+        {!editing && (
+          <label className="btn icon file-pick" title="ارفق ملف">
+            <Paperclip size={16} />
+            <span className="sr-only">ارفق ملف</span>
+            <input
+              type="file"
+              multiple
+              disabled={busy}
+              onChange={(e) => {
+                // Read now: clearing the field below empties its list.
+                const picked = [...(e.target.files ?? [])];
+                setFiles((all) => [...all, ...picked]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        )}
         <span className="input area-input">
           <textarea
             ref={area}
@@ -190,8 +221,15 @@ export function Composer({ roomId, people, label, replyToId, onSent, onSending }
             onKeyDown={onKeyDown}
           />
         </span>
-        {replyToId ? (
-          <Button type="submit" primary disabled={busy}>
+        {editing ? (
+          <>
+            <Button onClick={onCancel}>إلغاء</Button>
+            <Button type="submit" primary disabled={busy || empty}>
+              احفظ
+            </Button>
+          </>
+        ) : replyToId ? (
+          <Button type="submit" primary disabled={busy || empty}>
             رد
           </Button>
         ) : (
@@ -200,7 +238,7 @@ export function Composer({ roomId, people, label, replyToId, onSent, onSending }
             icon={Send}
             label="ابعت"
             className={`primary ${styles.send}`}
-            disabled={busy || (!body.trim() && !files.length)}
+            disabled={busy || empty}
           />
         )}
       </div>

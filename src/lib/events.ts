@@ -61,6 +61,8 @@ export type EventData = {
   "service.added": { name: string };
   "service.removed": { name: string };
   "file.added": { name: string };
+  /** together with the message it was sent in */
+  "file.removed": { name: string };
   "deal.receipt_added": { name: string };
   "lead.repeated": Record<string, never>;
   "deal.follow_up": Record<string, never>;
@@ -142,6 +144,7 @@ const sentences: { [K in EventType]: (d: EventData[K]) => string } = {
   "service.added": (d) => `ضاف خدمة ${d.name}`,
   "service.removed": (d) => `شال خدمة ${d.name}`,
   "file.added": (d) => `رفع ملف ${d.name}`,
+  "file.removed": (d) => `مسح ملف ${d.name}`,
   "deal.receipt_added": (d) => `رفع إيصال الدفع: ${d.name}`,
   "lead.repeated": () => "العميل بعت طلب جديد من الموقع",
   "deal.follow_up": () => "بدأ المتابعة",

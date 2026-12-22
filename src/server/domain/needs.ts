@@ -54,6 +54,7 @@ export async function needsYou(actor: Actor): Promise<Need[]> {
       .where(
         and(
           isNull(messages.replyToId),
+          isNull(messages.removedAt),
           ne(messages.authorId, actor.id),
           // Nobody has to catch up on what was announced before they joined.
           gt(messages.createdAt, users.createdAt),
@@ -199,7 +200,14 @@ export async function acknowledge(actor: Actor, messageId: string) {
     .select({ id: messages.id })
     .from(messages)
     .innerJoin(rooms, eq(rooms.id, messages.roomId))
-    .where(and(eq(messages.id, messageId), eq(rooms.kind, "announcements"), isNull(messages.replyToId)));
+    .where(
+      and(
+        eq(messages.id, messageId),
+        eq(rooms.kind, "announcements"),
+        isNull(messages.replyToId),
+        isNull(messages.removedAt),
+      ),
+    );
   if (news) await db.insert(announcementAcks).values({ messageId, userId: actor.id }).onConflictDoNothing();
 }
 

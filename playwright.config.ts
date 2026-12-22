@@ -7,10 +7,11 @@ export default defineConfig({
   workers: 2,
   fullyParallel: true,
   // One test counts the unowned leads, so the one that creates a lead waits for it. The manager hands out whatever
-  // has no owner, so that comes last.
+  // has no owner, so that comes last. A new announcement waits for everyone, so it stays out of the way of the screens.
   projects: [
-    { name: "screens", testIgnore: ["pipeline.spec.ts", "manager.spec.ts"] },
+    { name: "screens", testIgnore: ["pipeline.spec.ts", "manager.spec.ts", "messages.spec.ts"] },
     { name: "pipeline", testMatch: "pipeline.spec.ts", dependencies: ["screens"] },
+    { name: "messages", testMatch: "messages.spec.ts", dependencies: ["screens"] },
     { name: "manager", testMatch: "manager.spec.ts", dependencies: ["pipeline"] },
   ],
   // The installed Chrome, so there is no separate browser to download.

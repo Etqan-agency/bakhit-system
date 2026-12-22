@@ -2,6 +2,7 @@ import { type SQL, sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   boolean,
+  check,
   index,
   jsonb,
   pgTable,
@@ -64,14 +65,19 @@ export const messages = pgTable(
       .references(() => users.id),
     /** Only announcements have replies */
     replyToId: uuid().references((): AnyPgColumn => messages.id, { onDelete: "cascade" }),
-    /** Empty when the message is only a file */
+    /** Empty when the message is only a file, or was removed */
     body: text().notNull(),
     bodySearch: text().generatedAlwaysAs((): SQL => sql`ar_normalize(${messages.body})`),
+    editedAt: ts(),
+    /** BR-27: the row stays to say so, what was written in it does not */
+    removedAt: ts(),
+    removedBy: uuid().references(() => users.id),
     createdAt: createdAt(),
   },
   (t) => [
     index().on(t.roomId, t.createdAt.desc()),
     index("messages_body_trgm").using("gin", t.bodySearch.op("gin_trgm_ops")),
+    check("messages_removed_is_empty", sql`${t.removedAt} is null or (${t.body} = '' and ${t.removedBy} is not null)`),
   ],
 );
 

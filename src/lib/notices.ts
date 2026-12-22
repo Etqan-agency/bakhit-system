@@ -6,9 +6,10 @@ export type NoticeData = {
   /** `count` when one decision handed over several customers at once */
   "customer.assigned": { by: string; count: number };
   "deals.quiet": { day: string; count: number };
-  "chat.mention": { by: string; roomId: string; text: string };
+  /** `messageId`: the notice changes and goes with the message */
+  "chat.mention": { by: string; roomId: string; messageId: string; text: string };
   /** to whoever published the announcement */
-  "chat.reply": { by: string; roomId: string; text: string };
+  "chat.reply": { by: string; roomId: string; messageId: string; text: string };
   "chat.added": { by: string; roomId: string; name: string };
   "note.replied": { by: string; note: string; reply: string | null };
   nudge: { by: string; text: string | null };

@@ -1,5 +1,9 @@
 type Person = { id: string; name: string };
 
+/** BR-26: how long people may still change or take back what they wrote. After that it is what was said. */
+const CHANGEABLE_MS = 24 * 3_600_000;
+export const stillChangeable = (at: Date, now = new Date()) => now.getTime() - at.getTime() < CHANGEABLE_MS;
+
 /** Longest name first, so "@محمد علي حسن" is not read as "@محمد علي" */
 const byLength = <P extends Person>(people: P[]) => [...people].sort((a, b) => b.name.length - a.name.length);
 

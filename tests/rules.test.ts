@@ -131,7 +131,9 @@ describe("BR-20: every important change is in the history", () => {
       ["openOnboarding", "requireForBranch", "planPayments", "applyTerms", "openReports"].map((f) => [f, "caller"]),
     ),
     // Conversations, and what they keep, are a record themselves
-    ...Object.fromEntries(["seen", "readRoom", "openDirect", "saveGroup", "acknowledge"].map((f) => [f, "chat"])),
+    ...Object.fromEntries(
+      ["seen", "readRoom", "openDirect", "saveGroup", "acknowledge", "editMessage"].map((f) => [f, "chat"]),
+    ),
     ...Object.fromEntries(["addNote", "answerNote"].map((f) => [f, "BR-17: kept apart"])),
     // One person's own desk
     ...Object.fromEntries(

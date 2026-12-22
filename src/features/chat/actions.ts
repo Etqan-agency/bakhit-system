@@ -11,11 +11,14 @@ import {
   searchChat,
   sendMessage,
 } from "@/server/domain/chat";
+import { editMessage, removeMessage } from "@/server/domain/messages";
 import { messageFields } from "./schema";
 
 const id = z.uuid();
 
 export const send = change(messageFields.extend({ roomId: id }), (actor, input) => sendMessage(actor, input));
+export const edit = change(messageFields.omit({ replyToId: true }).extend({ id, again: z.boolean() }), editMessage);
+export const remove = change(id, removeMessage);
 export const read = change(id, readRoom);
 export const find = action(z.string().max(100), searchChat);
 export const details = action(id, roomDetails);

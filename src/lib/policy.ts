@@ -57,6 +57,7 @@ type Resources = {
   "collections.read_all": undefined;
   "chat.use": undefined;
   "chat.create_group": undefined;
+  "chat.moderate": undefined;
   "announcement.post": undefined;
 };
 export type Action = keyof Resources;
@@ -143,6 +144,8 @@ const rules: { [K in Action]: (actor: Actor, resource: Resources[K]) => boolean 
   "chat.use": () => true,
   // BR-16
   "chat.create_group": isGm,
+  // BR-27: taking out what somebody else wrote. Nobody rewrites it.
+  "chat.moderate": isGm,
   "announcement.post": (a) => isGm(a) || has(a, "management"),
 };
 

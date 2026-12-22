@@ -13,6 +13,7 @@ import { ease } from "@/ui/motion";
 import { Avatar, Button, IconButton } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import { read } from "./actions";
+import { type Changes, Gone, MessageMenu, RemoveDialog, type Said } from "./changes";
 import styles from "./chat.module.css";
 import { Composer } from "./composer";
 import { DetailsDrawer } from "./details";
@@ -29,6 +30,9 @@ const NEAR_END = 160;
 
 export function Talk({ talk, at, older }: { talk: Conversation; at?: string; older: number }) {
   const [details, setDetails] = useState(false);
+  const [editing, edit] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<Said | null>(null);
+  const changes: Changes = { editing, edit, remove: setRemoving };
   const [sending, add] = useOptimistic<string[], string>([], (all, body) => [...all, body]);
   const { messages } = talk;
   const posts = talk.kind === "announcements";
@@ -110,9 +114,9 @@ export function Talk({ talk, at, older }: { talk: Conversation; at?: string; old
                 <small className={styles.day}>{day === cairoDay() ? "النهارده" : formatWeekday(new Date(m.at))}</small>
               )}
               {posts ? (
-                <Announcement message={m} talk={talk} found={m.id === at} />
+                <Announcement message={m} talk={talk} found={m.id === at} changes={changes} />
               ) : (
-                <Bubble message={m} together={together} found={m.id === at} named={talk.kind !== "direct"} />
+                <Bubble message={m} together={together} found={m.id === at} talk={talk} changes={changes} />
               )}
             </div>
           );
@@ -138,23 +142,51 @@ export function Talk({ talk, at, older }: { talk: Conversation; at?: string; old
       ) : (
         talk.silent && <p className={styles.silent}>{SILENT[talk.silent]}</p>
       )}
+      <RemoveDialog message={removing} inCustomer={talk.customerId !== null} close={() => setRemoving(null)} />
       <DetailsDrawer talk={talk} open={details} close={() => setDetails(false)} />
     </>
   );
 }
 
-type AnnouncementProps = { message: Message; talk: Conversation; found: boolean };
-function Announcement({ message: m, talk, found }: AnnouncementProps) {
+type EditProps = { message: Said; talk: Conversation; changes: Changes; again?: boolean };
+/** Takes the place of the message until it is saved or left as it was */
+function Editing({ message: m, talk, changes, again = false }: EditProps) {
+  const done = () => changes.edit(null);
+  return (
+    <div id={`m-${m.id}`} className={styles.editing}>
+      <Composer
+        roomId={talk.id}
+        people={talk.people}
+        label="عدّل الرسالة"
+        editing={{ id: m.id, body: m.body, called: m.mentions, hasFiles: m.files.length > 0, again }}
+        onCancel={done}
+        onSent={done}
+      />
+    </div>
+  );
+}
+
+type AnnouncementProps = { message: Message; talk: Conversation; found: boolean; changes: Changes };
+function Announcement({ message: m, talk, found, changes }: AnnouncementProps) {
   const { run } = useRun();
   const [replying, setReplying] = useState(false);
   return (
     <article id={`m-${m.id}`} className={styles.announcement} data-found={found}>
       <div className="between">
         <strong>{m.author}</strong>
-        <small className="num">{formatTime(new Date(m.at))}</small>
+        <span className="row">
+          <MessageMenu message={m} changes={changes} />
+          <When message={m} />
+        </span>
       </div>
-      <Body message={m} />
-      {m.seen !== null && (
+      {m.removed ? (
+        <Gone message={m} announcement />
+      ) : changes.editing === m.id && m.canEdit ? (
+        <Editing message={m} talk={talk} changes={changes} again />
+      ) : (
+        <Body message={m} />
+      )}
+      {m.seen !== null && !m.removed && (
         <details>
           <summary>
             اطّلع <span className="num">{m.seen}</span> من <span className="num">{m.seen + m.waitingFor.length}</span>
@@ -168,29 +200,38 @@ function Announcement({ message: m, talk, found }: AnnouncementProps) {
           <Avatar name={r.author} />
           <div className="duo">
             <small>
-              {r.author} · <span className="num">{formatTime(new Date(r.at))}</span>
+              {r.author} · <When message={r} />
             </small>
-            <Body message={r} />
+            {r.removed ? (
+              <Gone message={r} />
+            ) : changes.editing === r.id && r.canEdit ? (
+              <Editing message={r} talk={talk} changes={changes} />
+            ) : (
+              <Body message={r} />
+            )}
           </div>
+          <MessageMenu message={r} changes={changes} />
         </div>
       ))}
-      <div className="row">
-        {m.acked ? (
-          <small className={styles.acked}>
-            <Check size={13} /> اطّلعت
-          </small>
-        ) : (
-          <Button primary icon={Check} onClick={() => run(() => ack(m.id))}>
-            اطّلعت
-          </Button>
-        )}
-        {!replying && (
-          <Button icon={Reply} onClick={() => setReplying(true)}>
-            رد
-          </Button>
-        )}
-      </div>
-      {replying && (
+      {!m.removed && (
+        <div className="row">
+          {m.acked ? (
+            <small className={styles.acked}>
+              <Check size={13} /> اطّلعت
+            </small>
+          ) : (
+            <Button primary icon={Check} onClick={() => run(() => ack(m.id))}>
+              اطّلعت
+            </Button>
+          )}
+          {!replying && (
+            <Button icon={Reply} onClick={() => setReplying(true)}>
+              رد
+            </Button>
+          )}
+        </div>
+      )}
+      {replying && !m.removed && (
         <Composer
           roomId={talk.id}
           people={talk.people}
@@ -203,14 +244,24 @@ function Announcement({ message: m, talk, found }: AnnouncementProps) {
   );
 }
 
-type BubbleProps = { message: Message; together: boolean; found: boolean; named: boolean };
-function Bubble({ message: m, together, found, named }: BubbleProps) {
+const When = ({ message: m }: { message: Said }) => (
+  <small className={styles.when}>
+    {m.edited && !m.removed && "اتعدّلت · "}
+    <span className="num">{formatTime(new Date(m.at))}</span>
+  </small>
+);
+
+type BubbleProps = { message: Message; together: boolean; found: boolean; talk: Conversation; changes: Changes };
+function Bubble({ message: m, together, found, talk, changes }: BubbleProps) {
+  const named = talk.kind !== "direct";
+  if (changes.editing === m.id && m.canEdit) return <Editing message={m} talk={talk} changes={changes} />;
   return (
     <motion.div
       id={`m-${m.id}`}
       className={styles.message}
       data-mine={m.mine || undefined}
       data-found={found}
+      data-removed={m.removed ?? undefined}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease }}
@@ -218,14 +269,15 @@ function Bubble({ message: m, together, found, named }: BubbleProps) {
       {!m.mine && named && (together ? <span className={styles.indent} /> : <Avatar name={m.author} />)}
       <div className={styles.bubble}>
         {!m.mine && named && !together && <strong className={styles.author}>{m.author}</strong>}
-        <Body message={m} />
-        <small className={`num ${styles.time}`}>{formatTime(new Date(m.at))}</small>
+        {m.removed ? <Gone message={m} /> : <Body message={m} />}
+        <When message={m} />
       </div>
+      <MessageMenu message={m} changes={changes} />
     </motion.div>
   );
 }
 
-const Body = ({ message: m }: { message: Omit<Message, "replies"> }) => (
+const Body = ({ message: m }: { message: Said }) => (
   <>
     {m.body && (
       <p dir="auto">

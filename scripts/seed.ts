@@ -657,16 +657,17 @@ async function talk() {
       .insert(t.messages)
       .values({ roomId, authorId, body, createdAt: minutes(minutesAgo) })
       .returning();
-    if (call && message) {
+    if (!message) throw new Error("Insert returned nothing.");
+    if (call) {
       await db.insert(t.messageMentions).values({ messageId: message.id, userId: who(call).id });
       await db.insert(t.notifications).values({
         userId: who(call).id,
         type: "chat.mention",
-        data: { by: who(author).name, roomId, text: body } satisfies NoticeData["chat.mention"],
+        data: { by: who(author).name, roomId, messageId: message.id, text: body } satisfies NoticeData["chat.mention"],
         createdAt: minutes(minutesAgo),
       });
     }
-    return message?.id as string;
+    return message.id;
   };
   const room = async (values: typeof t.rooms.$inferInsert, members: string[]) => {
     const [made] = await db.insert(t.rooms).values(values).returning();

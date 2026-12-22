@@ -173,9 +173,29 @@
 .author {
   font-size: 12px;
 }
-.time {
+.bubble > .when {
   justify-self: end;
   font-size: 10px;
+}
+.reply .when {
+  display: inline;
+}
+.message[data-removed] .bubble {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
+}
+.message[data-removed] .bubble small {
+  color: var(--muted);
+}
+.gone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.gone svg {
+  flex: none;
 }
 .message[data-found="true"] .bubble,
 .announcement[data-found="true"] {
@@ -319,6 +339,52 @@
 [aria-pressed="true"] > .tick {
   background: var(--blue);
   color: #fff;
+}
+/* Beside what it belongs to, on the inner side */
+.more {
+  flex: none;
+  align-self: center;
+}
+.message[data-mine] > .more {
+  order: -1;
+}
+.more :global(.btn) {
+  background: none;
+  color: var(--muted);
+}
+.more :global(.btn):is(:hover, [data-state="open"]) {
+  background: var(--fill);
+}
+@media (hover: hover) {
+  .more {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .more:has([data-state="open"]),
+  :is(.message, .reply):is(:hover, :focus-within) > .more,
+  .announcement:is(:hover, :focus-within) > :first-child .more {
+    opacity: 1;
+  }
+}
+.editing {
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--fill);
+}
+.announcement .editing {
+  padding: 0;
+  background: none;
+}
+.editing .composer {
+  padding: 0;
+  border: 0;
+  scroll-margin: 22px;
+}
+.quoted {
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 @media (width <= 899px) {
   .frame {

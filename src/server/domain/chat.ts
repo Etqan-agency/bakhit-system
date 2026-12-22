@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { normalizeArabic } from "@/lib/arabic";
+import { stillChangeable } from "@/lib/chat";
 import { cairoDay } from "@/lib/dates";
 import { daysBetween } from "@/lib/journey";
 import { SLOT } from "@/lib/labels";
@@ -33,6 +34,10 @@ import { roomScope } from "./rooms";
 
 const COMPANY = "إدارة عبدالله بخيت";
 const ANNOUNCEMENTS = "إعلانات الإدارة";
+const SENT_FILE = "بعت ملف";
+const REMOVED = "رسالة اتمسحت";
+/** What the bell says of a message */
+export const excerpt = (body: string) => (body || SENT_FILE).slice(0, 160);
 /** Rooms in the list. Older ones are found by searching. */
 const LISTED = 150;
 
@@ -58,7 +63,12 @@ type Room = typeof rooms.$inferSelect;
 export async function roomsOf(actor: Actor, only?: SQL) {
   const partner = withOther(actor);
   const last = db
-    .select({ at: messages.createdAt, body: messages.body, authorId: messages.authorId })
+    .select({
+      at: messages.createdAt,
+      body: messages.body,
+      authorId: messages.authorId,
+      removed: isNotNull(messages.removedAt).mapWith(Boolean).as("removed"),
+    })
     .from(messages)
     .where(eq(messages.roomId, rooms.id))
     .orderBy(desc(messages.createdAt))
@@ -66,11 +76,11 @@ export async function roomsOf(actor: Actor, only?: SQL) {
     .as("last_message");
   const fresh = sql<number>`(case when ${rooms.kind} = 'announcements' then (
       select count(*) from ${messages} m where m.room_id = ${rooms.id} and m.reply_to_id is null
-        and m.author_id <> ${actor.id} and m.created_at > (select u.created_at from ${users} u where u.id = ${actor.id})
+        and m.author_id <> ${actor.id} and m.removed_at is null and m.created_at > (select u.created_at from ${users} u where u.id = ${actor.id})
         and not exists (select 1 from ${announcementAcks} a where a.message_id = m.id and a.user_id = ${actor.id})
     ) when ${mine.userId} is null or ${mine.readOnly} then 0 else (
       select count(*) from ${messages} m where m.room_id = ${rooms.id} and m.author_id <> ${actor.id}
-        and m.created_at > coalesce(${mine.lastReadAt}, '-infinity')
+        and m.removed_at is null and m.created_at > coalesce(${mine.lastReadAt}, '-infinity')
     ) end)::int`;
   const called = sql<boolean>`exists (select 1 from ${notifications} n where n.user_id = ${actor.id}
     and n.type = 'chat.mention' and n.read_at is null and n.data ->> 'roomId' = ${rooms.id}::text)`;
@@ -85,6 +95,7 @@ export async function roomsOf(actor: Actor, only?: SQL) {
       member: isNotNull(mine.userId).mapWith(Boolean),
       at: last.at,
       body: last.body,
+      removed: last.removed,
       author: users.name,
       authorId: last.authorId,
       unread: fresh,
@@ -111,13 +122,13 @@ export async function roomsOf(actor: Actor, only?: SQL) {
     )
     .orderBy(desc(eq(rooms.kind, "announcements")), desc(sql`coalesce(${last.at}, ${rooms.createdAt})`))
     .limit(LISTED);
-  return found.map(({ name, customer, other, body, author, authorId, ...room }) => ({
+  return found.map(({ name, customer, other, body, removed, author, authorId, ...room }) => ({
     ...room,
     title: titleOf({ kind: room.kind, name, customer, other }),
     preview:
       body === null
         ? null
-        : `${authorId === actor.id ? "أنت: " : room.kind === "direct" || room.kind === "announcements" ? "" : `${author?.split(" ")[0]}: `}${body || "بعت ملف"}`,
+        : `${authorId === actor.id ? "أنت: " : room.kind === "direct" || room.kind === "announcements" ? "" : `${author?.split(" ")[0]}: `}${removed ? REMOVED : body || SENT_FILE}`,
   }));
 }
 export type RoomRow = Awaited<ReturnType<typeof roomsOf>>[number];
@@ -130,11 +141,11 @@ export const unreadRooms = async (actor: Actor) =>
       eq(roomMembers.userId, actor.id),
       eq(roomMembers.readOnly, false),
       sql`exists (select 1 from ${messages} m where m.room_id = ${roomMembers.roomId} and m.author_id <> ${actor.id}
-        and m.created_at > coalesce(${roomMembers.lastReadAt}, '-infinity'))`,
+        and m.removed_at is null and m.created_at > coalesce(${roomMembers.lastReadAt}, '-infinity'))`,
     ),
   );
 
-async function findRoom(actor: Actor, roomId: string) {
+export async function findRoom(actor: Actor, roomId: string) {
   const partner = withOther(actor);
   const [found] = await db
     .select({
@@ -167,7 +178,7 @@ const membersOf = (conn: Db, roomId: string) =>
     .orderBy(asc(users.name));
 
 /** Everyone who may read a room: whom a mention can reach, and whose screen follows it live. */
-async function readers(conn: Db, room: Pick<Room, "id" | "kind" | "customerId">) {
+export async function readers(conn: Db, room: Pick<Room, "id" | "kind" | "customerId">) {
   if (room.kind === "announcements") return active(conn);
   const members = await membersOf(conn, room.id);
   const others = room.customerId ? await whoMay(conn, room.customerId, "customer.read") : [];
@@ -180,10 +191,22 @@ export async function readersOf(roomId: string): Promise<Set<string>> {
 }
 
 /** Announcements: posting starts one, everybody may reply. A customer's room: whoever works on the customer now. */
-async function mayPost(conn: Db, actor: Actor, room: Room, isReply: boolean) {
+export async function mayPost(conn: Db, actor: Actor, room: Room, isReply: boolean) {
   if (room.kind === "announcements") return isReply || can(actor, "announcement.post");
   if (room.customerId) return (await whoMay(conn, room.customerId, "customer.update")).some((p) => p.id === actor.id);
   return true;
+}
+
+/**
+ * BR-26: people change and take back their own words, for a day, where they may still write.
+ * BR-27: the general manager takes out anybody's, except in a private talk, and rewrites nobody's.
+ */
+export function rightsOver(actor: Actor, room: Pick<Room, "kind">, m: typeof messages.$inferSelect, writes: boolean) {
+  const own = m.authorId === actor.id && writes && stillChangeable(m.createdAt);
+  return {
+    edit: !m.removedAt && own,
+    remove: !m.removedAt && (own || (room.kind !== "direct" && can(actor, "chat.moderate"))),
+  };
 }
 
 /** One conversation with its latest messages, or null when it is not the actor's to read. */
@@ -252,6 +275,7 @@ export async function conversation(actor: Actor, roomId: string, { take, at }: {
     const seen = acks.filter((a) => a.messageId === m.id).map((a) => a.userId);
     const company = posts && !m.replyToId;
     const wrote = nameOf.get(m.authorId) ?? "";
+    const rights = rightsOver(actor, room, m, canPost || m.replyToId !== null);
     return {
       id: m.id,
       at: m.createdAt,
@@ -262,6 +286,10 @@ export async function conversation(actor: Actor, roomId: string, { take, at }: {
       wroteBy: company && poster ? wrote : null,
       mentions: mentions.filter((x) => x.messageId === m.id).map(({ id, name }) => ({ id, name })),
       files: attached.filter((f) => f.messageId === m.id).map(({ id, name, mime }) => ({ id, name, mime })),
+      edited: m.editedAt !== null,
+      removed: m.removedAt && (m.removedBy === m.authorId ? ("author" as const) : ("management" as const)),
+      canEdit: rights.edit,
+      canRemove: rights.remove,
       acked: m.authorId === actor.id || seen.includes(actor.id),
       seen: company && poster ? seen.length : null,
       /** who has not pressed "اطّلعت" yet, for those who publish */
@@ -303,7 +331,10 @@ export async function sendMessage(actor: Actor, input: NewMessage, upload?: Uplo
         );
       }
       const [target] = replyToId ? await tx.select().from(messages).where(eq(messages.id, replyToId)) : [];
-      if (replyToId && (room.kind !== "announcements" || target?.roomId !== roomId || target.replyToId)) {
+      if (
+        replyToId &&
+        (room.kind !== "announcements" || target?.roomId !== roomId || target.replyToId || target.removedAt)
+      ) {
         throw new DomainError("الإعلان ده مش موجود.");
       }
       const [message] = await tx.insert(messages).values({ roomId, authorId: actor.id, replyToId, body }).returning();
@@ -321,8 +352,7 @@ export async function sendMessage(actor: Actor, input: NewMessage, upload?: Uplo
           await recordEvent(tx, { type: "file.added", actorId: actor.id, customerId, data: { name: file.name } });
         }
       }
-      const text = (body || "بعت ملف").slice(0, 160);
-      const data = { by: actor.name, roomId, text };
+      const data = { by: actor.name, roomId, messageId: message.id, text: excerpt(body) };
       const reach = input.mentions.length ? new Set((await readers(tx, room)).map((p) => p.id)) : new Set<string>();
       const mentioned = [...new Set(input.mentions)].filter((id) => reach.has(id));
       if (mentioned.length) {
