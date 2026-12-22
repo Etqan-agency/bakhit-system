@@ -12,7 +12,13 @@
   white-space: nowrap;
 }
 
-/* White touches in dark mode: white marks where you are and who it is, blue stays for actions and data */
+/* The dark cards were almost the colour of the panel behind them. --solid stays a step lighter: it is the hover of --card. */
+[data-theme="dark"] {
+  --card: #1c3f9ecc;
+  --solid: #1b3d98;
+}
+
+/* White touches in dark mode: white marks where you are, who it is and how far along, blue stays for actions and charts */
 [data-theme="dark"] :is(.rail .spot, .subnav .pill, .tabs .pill, .keys [aria-pressed="true"], .metric .pit, .avatar) {
   background: #fff;
 }
@@ -22,6 +28,33 @@
 [data-theme="dark"] :is(.subnav [aria-current], .tabs [aria-selected="true"], .keys [aria-pressed="true"]),
 [data-theme="dark"] :is(.tabs [aria-selected="true"], .keys [aria-pressed="true"]) small {
   color: var(--ink-blue);
+}
+
+[data-theme="dark"] :is(.card .pit, .bar i, .stages [data-state="now"] i, .ticks [aria-checked="true"] i) {
+  background: #fff;
+  color: var(--blue);
+}
+[data-theme="dark"] .dial .arc {
+  stroke: #fff;
+}
+/* White surfaces: the light theme's text and fill colours apply inside them */
+[data-theme="dark"] :is(.topbar :is(.search, .profile), .metric[aria-pressed="true"], .btn[aria-pressed="true"]) {
+  --card: #fff;
+  --solid: var(--mist);
+  --fill: #126bf914;
+  --muted: #4b547c;
+  background: #fff;
+  color: var(--ink-blue);
+}
+[data-theme="dark"] .topbar :is(.search, .profile):hover {
+  background: var(--mist);
+}
+[data-theme="dark"] .metric[aria-pressed="true"] :is(.row, small) {
+  color: var(--muted);
+}
+[data-theme="dark"] :is(.profile .avatar, .metric[aria-pressed="true"] .pit) {
+  background: var(--blue);
+  color: #fff;
 }
 
 /* A pressable metric is a button, which would otherwise shrink to its text */
@@ -146,6 +179,16 @@
 }
 .palette {
   align-self: start;
+}
+/* Search opens from a white bar, so its dialog is white too */
+[data-theme="dark"] .palette {
+  --solid: #fff;
+  --fill: #126bf912;
+  --ink: var(--ink-blue);
+  --muted: #4b547c;
+  --data: #0f62e6;
+  color: var(--ink);
+  color-scheme: light;
 }
 .drawer {
   z-index: 41;

@@ -40,6 +40,16 @@
 [data-theme="dark"] .warning {
   color: var(--rose);
 }
+[data-theme="dark"] .stages [aria-pressed="true"] {
+  --muted: #4b547c;
+  color: var(--ink-blue);
+}
+[data-theme="dark"] .stages .pill {
+  background: #fff;
+}
+[data-theme="dark"] .stages [aria-pressed="true"] .warning {
+  color: #b3202a;
+}
 .chips {
   display: flex;
   flex-wrap: wrap;
