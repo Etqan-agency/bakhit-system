@@ -1,54 +1,62 @@
-# CRM عبدالله بخيت
+# Abdallah Bakhit CRM
 
-السيستم الداخلي للشركة. الخطة والقرارات في `../ONBOARDING.md`.
+The company's internal system. The plan and the decisions behind it are in `../ONBOARDING.md`.
 
-## التشغيل
+## Running it locally
 
-محتاج Node 22+ و pnpm و Docker.
+You need Node 22+, pnpm and Docker.
 
 ```bash
 pnpm install
-cp .env.example .env      # أول مرة بس، وحط AUTH_SECRET من: openssl rand -base64 32
-pnpm local                # الداتابيز + البريد + التطبيق + الـ worker
-pnpm db:seed              # في terminal تاني، أول مرة بس: داتا تجريبية
+cp .env.example .env      # first time only; set AUTH_SECRET using: openssl rand -base64 32
+pnpm local                # database + mail + app + worker
+pnpm db:seed              # in a second terminal, first time only: demo data
 ```
 
 | | |
 |---|---|
-| التطبيق | http://localhost:3100 |
-| البريد (كل رسايل السيستم بتوصل هنا) | http://localhost:8035 |
+| App | http://localhost:3100 |
+| Mail (every message the system sends lands here) | http://localhost:8035 |
 | Postgres | `127.0.0.1:5440` |
 
-الملفات المرفوعة بتتحفظ في `./storage` (بيتغيّر بـ `STORAGE_DIR`).
+Uploaded files are stored in `./storage` (change it with `STORAGE_DIR`).
 
-`pnpm db:seed --reset` بيمسح الداتا المحلية كلها ويبدأ من جديد. الأمر بيرفض يشتغل على أي داتابيز مش على جهازك.
+`pnpm db:seed --reset` wipes all local data and starts over. The command refuses to run against any database that isn't on your machine.
 
-## الحسابات التجريبية
+## Demo accounts
 
-كلمة المرور للكل: `Bakhit-local-2026`، والبريد بعده `@abdallah-bakhit.com`.
+The password for all of them is `Bakhit-local-2026`, and every email ends in `@abdallah-bakhit.com`.
 
-| البريد | مين |
+| Email | Who |
 |---|---|
-| `gm` | المدير العام: شايف كل حاجة |
-| `sales.manager` · `relationship.manager` · `operations.manager` | مديرين الأقسام |
-| `viewer` | مشاهد قسم المبيعات: يشوف وما يعدّلش |
-| `sales` · `sales2` · `onboarding` · `accounts` · `collections` · `operations` · `technical` | موظفين |
+| `gm` | General manager: sees everything |
+| `sales.manager` · `relationship.manager` · `operations.manager` | Department managers |
+| `viewer` | Sales department viewer: can look but not edit |
+| `sales` · `sales2` · `onboarding` · `accounts` · `collections` · `operations` · `technical` | Employees |
 
-## السيستم بيعمل إيه لوحده
+## What the system does on its own
 
-الـ worker بيشغّل المواعيد دي بتوقيت القاهرة، وكمان أول ما يفتح: الاشتراك يبدأ بعد 14 يوم من الدفع، اللي رفض التجديد يتقفل بعد نهاية اشتراكه، تقارير الشهر اللي فات تتفتح، وتنبيهات التجديد تتبعت، وعدد الصفقات اللي محتاجة متابعة يوصل لصاحبها 9 الصبح. وكل دقيقة بيشوف التذكيرات والحاجات المتأجّلة اللي جه وقتها.
+The worker runs these jobs on Cairo time, and also as soon as it starts:
 
-عشان تشوف يوم جاي من غير ما تستناه (على جهازك بس، والتغيير بيتحفظ فعلًا في الداتا المحلية):
+- Starts a subscription 14 days after payment.
+- Closes customers who declined to renew once their subscription ends.
+- Opens the reports for the previous month.
+- Sends renewal alerts.
+- Tells each deal owner at 9 AM how many of their deals need follow-up.
+
+Every minute, it also checks for reminders and snoozed items that are due.
+
+To see a future day without waiting for it (on your machine only; the changes really are saved to your local data):
 
 ```bash
-pnpm job                             # القايمة
-pnpm job reports.open 2027-01-01     # افتح تقارير ديسمبر
-pnpm job renewals.alert 2027-01-05   # التنبيهات اللي هتطلع اليوم ده
+pnpm job                             # list the jobs
+pnpm job reports.open 2027-01-01     # open the December reports
+pnpm job renewals.alert 2027-01-05   # the alerts that will go out that day
 ```
 
-## طلبات الموقع
+## Website leads
 
-سيرفر الموقع بيبعت كل طلب على `POST /api/leads` ومعاه السر `LEADS_TOKEN` (من `.env`). السر ده للسيرفر بس، ممنوع يتحط في كود بيوصل للمتصفح.
+The website's server sends each request to `POST /api/leads` with the secret `LEADS_TOKEN` (from `.env`). This secret is for the server only: never put it in code that reaches the browser.
 
 ```bash
 curl -X POST http://localhost:3100/api/leads \
@@ -57,62 +65,66 @@ curl -X POST http://localhost:3100/api/leads \
        "service":"إدارة الحساب والسمعة","branches":[{"name":"فرع المعادي","city":"القاهرة"}],"message":"محتاج عرض سعر"}'
 ```
 
-المطلوب `name` و `phone` بس. الرد `201` لعميل جديد، و`200` لو الرقم متسجّل قبل كده (الطلب بيتضاف لملفه، ولو كان خسران بيرجع للمتابعة) أو لو نفس الطلب اتبعت مرتين. للتجربة: `pnpm lead` بيبعت طلب وهمي.
+Only `name` and `phone` are required. `service` is matched against the service names in the system, which are in Arabic.
 
-## السيرفر الحقيقي
+The response is `201` for a new customer. It is `200` if the phone number is already registered (the request is added to their file, and a lost customer goes back to follow-up) or if the same request was sent twice. To try it out, `pnpm lead` sends a fake request.
 
-كل حاجة بتتعمل بأمر واحد: `./deploy/crm`. لوحده بيعرض القايمة.
+## Production server
 
-### قبل ما تبدأ
+Everything goes through one command: `./deploy/crm`. Run it alone to see the list of options. Its prompts and messages are in Arabic.
 
-1. **سيرفر** Ubuntu بـ 4 جيجا رام ومساحة 40 جيجا أو أكتر، وعليه Docker (`curl -fsSL https://get.docker.com | sh`) وGit. افتح بورت 80 و443 و22 بس.
-2. **دومين** زي `crm.example.com`، وسجل A منه لعنوان السيرفر. لو الدومين على Cloudflare خليه «DNS only»: من غير كده كل الموظفين بيظهروا للسيستم كأنهم جهاز واحد، وحد محاولات الدخول بيتحسب عليهم سوا.
-3. **خدمة بريد** (Resend، Brevo، Amazon SES…) والدومين متأكد فيها. من غيرها محدش يقدر يأكد بريده أو يغيّر كلمة مروره. منها هتاخد رابط بالشكل ده: `smtps://user:password@host:465`.
+### Before you start
 
-### أول مرة
+1. **A server** running Ubuntu with 4 GB of RAM and at least 40 GB of disk, with Docker (`curl -fsSL https://get.docker.com | sh`) and Git installed. Open ports 80, 443 and 22 only.
+2. **A domain** such as `crm.example.com`, with an A record pointing to the server's address. If the domain is on Cloudflare, set it to "DNS only". Otherwise all employees look like a single device to the system, and they share one login attempt limit.
+3. **An email service** (Resend, Brevo, Amazon SES…) with your domain verified in it. Without one, nobody can confirm their email or change their password. It gives you a URL in this form: `smtps://user:password@host:465`.
+
+### First time
 
 ```bash
-git clone <رابط الريبو> && cd bakhit-system
-./deploy/crm init                                 # بيسألك 4 أسئلة، وبيعمل الأسرار لوحده
-./deploy/crm up                                   # أول مرة بتاخد كام دقيقة
-./deploy/crm setup you@example.com الاسم بالكامل   # حساب المدير العام، وكلمة المرور بتظهر مرة واحدة
-./deploy/crm backup && ./deploy/crm rehearse      # أول نسخة، والتأكد إنها بترجع
+git clone <repo URL> && cd bakhit-system
+./deploy/crm init                                 # asks you 4 questions and generates the secrets itself
+./deploy/crm up                                   # takes a few minutes the first time
+./deploy/crm setup you@example.com Full Name      # the general manager's account; the password is shown once
+./deploy/crm backup && ./deploy/crm rehearse      # the first backup, and a check that it can be restored
 ```
 
-بعدها افتح الدومين وادخل، وراجع «إعدادات السيستم»: الخدمات والخطط والمتطلبات بتبدأ بقايمة مبدئية. الموظفين يعملوا حساباتهم من صفحة الدخول وإنت توافق، أو تبعتلهم دعوة.
+Then open the domain, sign in and review "إعدادات السيستم" (System settings): the services, plans and requirements start from a default list. Employees can create their own accounts from the sign-in page for you to approve, or you can send them an invitation.
 
-**انقل `deploy/.env` لمكان آمن بره السيرفر.** لو ضاع، النسخ الاحتياطية بترجع عادي بس محتاج تعمل إعدادات جديدة.
+**Copy `deploy/.env` to a safe place off the server.** If it is lost, backups can still be restored, but you will have to create new settings.
 
-### كل يوم
+### Day to day
 
-| محتاج | الأمر |
+| To | Run |
 |---|---|
-| تنزّل آخر نسخة من الكود | `./deploy/crm update` (بياخد نسخة احتياطية الأول، والصفحات بتستنى ثانية أو اتنين) |
-| تشوف شغال ولا لأ | `./deploy/crm status` و `./deploy/crm logs web` (أو `worker` أو `backup`) |
-| تطبّق تعديل في `deploy/.env` | `./deploy/crm up` |
+| Deploy the latest version of the code | `./deploy/crm update` (takes a backup first; pages pause for a second or two) |
+| Check whether it's running | `./deploy/crm status` and `./deploy/crm logs web` (or `worker` or `backup`) |
+| Apply a change to `deploy/.env` | `./deploy/crm up` |
 
-لو عايز حد يبلّغك لما السيستم يقع: حط `https://<الدومين>/api/health` في أي خدمة مراقبة (UptimeRobot مثلًا). الرد 200 يعني شغال.
+To be notified when the system goes down, add `https://<domain>/api/health` to any monitoring service (UptimeRobot, for example). A 200 response means it's up.
 
-### النسخ الاحتياطي
+### Backups
 
-كل يوم 3:30 الفجر بتوقيت القاهرة: الداتابيز كلها في ملف مضغوط، ومعاها الملفات المرفوعة، في `deploy/backups`، وبتفضل 30 يوم. لو عدّى أكتر من يوم من غير نسخة، المدير العام بيوصله إيميل.
+Every day at 3:30 AM Cairo time, the whole database is saved as a compressed file, along with the uploaded files, in `deploy/backups`. Backups are kept for 30 days. If more than a day passes without one, the general manager gets an email.
 
-**لازم نسخة بره السيرفر**، لأن لو السيرفر نفسه ضاع النسخ اللي عليه هتضيع معاه. اعمل bucket **خاص** في Cloudflare R2 أو Backblaze B2، واملا الأربع سطور `BACKUP_S3_*` في `deploy/.env`، وبعدها `./deploy/crm up` و `./deploy/crm backup`.
+**You need a copy off the server**: if the server itself is lost, the backups on it are lost too. Create a **private** bucket in Cloudflare R2 or Backblaze B2, fill in the four `BACKUP_S3_*` lines in `deploy/.env`, then run `./deploy/crm up` and `./deploy/crm backup`.
 
 ```bash
-./deploy/crm backups                          # الموجود
-./deploy/crm rehearse                         # بيفتح آخر نسخة على جنب ويتأكد إنها كاملة، من غير ما يلمس الداتا. اعمله كل شهر
-./deploy/crm restore db-2026-12-22.dump       # بيرجّعها مكان الداتا الحالية، بعد ما يتأكد منها ويسألك
+./deploy/crm backups                          # list the backups
+./deploy/crm rehearse                         # opens the latest backup separately and checks it's complete, without touching the data. Do this monthly
+./deploy/crm restore db-2026-12-22.dump       # replaces the current data with it, after checking it and asking you to confirm (type نعم)
 ```
 
-لو السيرفر كله ضاع: على سيرفر جديد اعمل `init` و `up`، انسخ من الـ bucket ملف الداتابيز لـ `deploy/backups/` والفولدر `files` لـ `deploy/backups/files/`، وبعدها `restore`.
+If the whole server is lost: on a new server, run `init` and `up`. Copy the database file from the bucket to `deploy/backups/`, and the `files` folder to `deploy/backups/files/`. Then run `restore`.
 
-## الفحوصات
+## Checks
 
 ```bash
 pnpm typecheck && pnpm lint
-pnpm test                 # القواعد والداتابيز، على داتابيز منفصلة اسمها crm_test
-pnpm e2e                  # رحلات الدخول والانضمام والعملاء والمسار والتشغيل والتجديد والتقارير والتحصيل والمحادثات (بمتصفحين) ويوم المدير في المتصفح، وكمان كل صفحة في الثيمين مع قارئ الشاشة والكيبورد، على نسخة الـ production (محتاج Google Chrome)
+pnpm test                 # rules and database, on a separate database called crm_test
+pnpm e2e                  # browser tests against the production build (needs Google Chrome)
 ```
 
-`pnpm test` و `pnpm e2e` بيستخدموا نفس داتابيز الاختبار، فشغّلهم واحد ورا التاني.
+`pnpm e2e` covers signing in, joining, customers, the pipeline, operations, renewals, reports, collections, chat (with two browsers) and a manager's day. It also checks every page in both themes, with screen reader and keyboard use.
+
+`pnpm test` and `pnpm e2e` share the same test database, so run them one after the other.
