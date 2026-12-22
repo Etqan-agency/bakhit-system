@@ -1,12 +1,12 @@
-import { desc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Actor } from "@/lib/policy";
-import { db } from "../db";
+import { db, type Tx } from "../db";
 import { deals, files } from "../db/schema";
 import { DomainError } from "../errors";
 import { recordEvent } from "../events/record";
 import { discard, store } from "../storage";
 import { canRead } from "./customer-file";
-import { changeCustomer } from "./customers";
+import { changeCustomer, currentDeal } from "./customers";
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 /** Decided by the extension, never by what the browser claims. No SVG or HTML: those can run scripts. */
@@ -22,9 +22,16 @@ const MIME: Record<string, string> = {
 };
 export const opensInBrowser = (mime: string) => mime.startsWith("image/") || mime === "application/pdf";
 
-type Upload = { name: string; content: Uint8Array /** the payment receipt of the current deal */; receipt: boolean };
+export type Upload = { name: string; content: Uint8Array };
+type Stored = typeof files.$inferSelect;
 
-export async function addFile(actor: Actor, customerId: string, { name, content, receipt }: Upload) {
+/** Stores a file for a customer together with whatever it proves: both happen or neither does. */
+export async function withUpload(
+  actor: Actor,
+  customerId: string,
+  { name, content }: Upload,
+  run: (tx: Tx, file: Stored) => Promise<void>,
+) {
   const mime = MIME[name.split(".").pop()?.toLowerCase() ?? ""];
   if (!mime) throw new DomainError("النوع ده مش مدعوم. ارفع صورة أو PDF أو Word أو Excel أو ZIP.");
   if (!content.length) throw new DomainError("الملف فاضي.");
@@ -37,18 +44,8 @@ export async function addFile(actor: Actor, customerId: string, { name, content,
         .insert(files)
         .values({ customerId, storageKey, name, mime, size: content.length, uploadedBy: actor.id })
         .returning();
-      if (receipt && file) {
-        const [deal] = await tx
-          .select()
-          .from(deals)
-          .where(eq(deals.customerId, customerId))
-          .orderBy(desc(deals.createdAt))
-          .limit(1);
-        if (deal?.column !== "won") throw new DomainError("الإيصال بيتسجّل على صفقة رابحة.");
-        await tx.update(deals).set({ receiptFileId: file.id }).where(eq(deals.id, deal.id));
-      }
-      const type = receipt ? "deal.receipt_added" : "file.added";
-      await recordEvent(tx, { type, actorId: actor.id, customerId, data: { name } });
+      if (!file) throw new Error("Insert returned nothing.");
+      await run(tx, file);
     });
   } catch (error) {
     // The row was rolled back, so the bytes would be orphaned.
@@ -56,6 +53,18 @@ export async function addFile(actor: Actor, customerId: string, { name, content,
     throw error;
   }
 }
+
+/** `receipt`: the payment receipt of the current deal */
+export const addFile = (actor: Actor, customerId: string, { receipt, ...upload }: Upload & { receipt: boolean }) =>
+  withUpload(actor, customerId, upload, async (tx, file) => {
+    if (receipt) {
+      const deal = await currentDeal(tx, customerId);
+      if (deal?.column !== "won") throw new DomainError("الإيصال بيتسجّل على صفقة رابحة.");
+      await tx.update(deals).set({ receiptFileId: file.id }).where(eq(deals.id, deal.id));
+    }
+    const type = receipt ? "deal.receipt_added" : "file.added";
+    await recordEvent(tx, { type, actorId: actor.id, customerId, data: { name: file.name } });
+  });
 
 export async function findFile(actor: Actor, fileId: string) {
   const file = await db.query.files.findFirst({ where: eq(files.id, fileId) });

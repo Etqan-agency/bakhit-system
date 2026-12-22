@@ -16,14 +16,17 @@ import {
   Owners,
   Services,
 } from "@/features/customers/file";
+import { Checklist } from "@/features/pipeline/checklist";
+import { DealCard } from "@/features/pipeline/deal-card";
 import { formatDay } from "@/lib/dates";
 import { journey } from "@/lib/journey";
 import { SOURCE } from "@/lib/labels";
-import { formatPounds } from "@/lib/money";
 import { branches, days } from "@/lib/plural";
 import { requireUser } from "@/server/auth/session";
 import { customerFile, customerFiles, customerStory } from "@/server/domain/customer-file";
 import { listAssignees } from "@/server/domain/customers";
+import { checklist } from "@/server/domain/onboarding";
+import { dealChoices, paymentsOf } from "@/server/domain/sales";
 import { Block, Page } from "@/ui/interactive";
 import { Chip, Fact, StageProgress } from "@/ui/primitives";
 
@@ -41,12 +44,18 @@ export async function generateMetadata({ params }: PageProps<"/customers/[id]">)
 export default async function CustomerPage({ params, searchParams }: PageProps<"/customers/[id]">) {
   const { user, file } = await load((await params).id);
   const search = await searchParams;
-  const tab = z.enum(["overview", "branches", "files", "story"]).catch("overview").parse(search.tab);
+  const tab = z
+    .enum(["overview", "branches", "files", "story", ...(file.onboarding ? (["onboarding"] as const) : [])])
+    .catch("overview")
+    .parse(search.tab);
   const take = z.coerce.number().int().min(STEP).max(2000).catch(STEP).parse(search.take);
-  const [people, files, story] = await Promise.all([
+  const [people, files, story, requirements, choices, payments] = await Promise.all([
     file.abilities.assign ? listAssignees(user) : [],
     customerFiles(file.id),
     customerStory(file.id, tab === "story" ? take + 1 : 5),
+    tab === "onboarding" ? checklist(file.id) : [],
+    dealChoices(),
+    paymentsOf(file.id),
   ]);
   const left = file.daysLeft;
   return (
@@ -85,13 +94,43 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             {file.primary && <Reach contact={file.primary} />}
           </Block>
           <Block>
-            <FileTabs id={file.id} tab={tab} counts={{ branches: file.branches.length, files: files.length }} />
+            <FileTabs
+              id={file.id}
+              tab={tab}
+              counts={{
+                onboarding: file.onboarding?.missing,
+                branches: file.branches.length,
+                files: files.length,
+              }}
+            />
           </Block>
           {tab === "overview" && (
             <>
               {file.gaps.length > 0 && (
                 <Block className="card pad">
                   <Gaps file={file} />
+                </Block>
+              )}
+              {file.request && (
+                <Block className="card pad stack">
+                  <div className="between">
+                    <h2>طلب الموقع</h2>
+                    <small>{formatDay(file.request.at, true)}</small>
+                  </div>
+                  {file.request.message && <p style={{ whiteSpace: "pre-line" }}>{file.request.message}</p>}
+                  <div className="g2">
+                    {file.request.service && <Fact label="الخدمة">{file.request.service}</Fact>}
+                    {file.request.branches?.length ? (
+                      <Fact label={branches(file.request.branches.length)}>
+                        {file.request.branches.map((b) => [b.name, b.city].filter(Boolean).join("، ")).join(" · ")}
+                      </Fact>
+                    ) : null}
+                    {file.request.email && (
+                      <Fact label="البريد">
+                        <bdi>{file.request.email}</bdi>
+                      </Fact>
+                    )}
+                  </div>
                 </Block>
               )}
               <Block className="card pad stack">
@@ -104,6 +143,11 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                 <Story entries={story} />
               </Block>
             </>
+          )}
+          {tab === "onboarding" && (
+            <Block className="card pad">
+              <Checklist file={file} requirements={requirements} />
+            </Block>
           )}
           {tab === "branches" && (
             <Block className="card pad stack">
@@ -135,10 +179,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             <Contacts file={file} />
           </Block>
           <Block className="card pad stack">
-            <h2>الصفقة</h2>
-            <Fact label="القيمة">{file.deal?.value ? `${formatPounds(file.deal.value)} ج.م` : "لسه ما اتحددتش"}</Fact>
-            {file.deal?.plan && <Fact label="الخطة">{file.deal.plan}</Fact>}
-            {file.deal?.paidOn && <Fact label="تاريخ الدفع">{formatDay(new Date(file.deal.paidOn), true)}</Fact>}
+            <DealCard file={file} choices={choices} payments={payments} />
           </Block>
           <Block className="card pad">
             <Services file={file} />

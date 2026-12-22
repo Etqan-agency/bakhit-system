@@ -2,8 +2,8 @@
 import { ArrowDown, Bookmark, Download, FolderOpen, UserPlus, UserRoundX, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { type MouseEvent, useEffect, useRef, useState, useTransition } from "react";
-import { type CustomerQuery, customerSearch, PAGE_SIZE, PERIOD, QUICK } from "@/lib/customer-query";
+import { type MouseEvent, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { type CustomerQuery, customerSearch, PAGE_SIZE, PERIOD, parseCustomerQuery, QUICK } from "@/lib/customer-query";
 import { formatDay } from "@/lib/dates";
 import { daysSince } from "@/lib/journey";
 import { RESPONSIBLE, STAGE, type Stage } from "@/lib/labels";
@@ -41,10 +41,22 @@ const ALERTS: Partial<Record<Stage, string>> = {
   subscription: "ما اتجددش",
 };
 
-export function CustomerList({ query, rows, matching, all, stages, services, people, canAssign, views }: Props) {
+export function CustomerList({
+  query: served,
+  rows,
+  matching,
+  all,
+  stages,
+  services,
+  people,
+  canAssign,
+  views,
+}: Props) {
   const router = useRouter();
   const { run, toast } = useRun();
   const [loading, load] = useTransition();
+  // Filters answer at once, and a second click builds on the first even while the list is still loading.
+  const [query, setQuery] = useOptimistic(served);
   const [open, setOpen] = useState<string | null>(null);
   const [picked, setPicked] = useState<Map<string, CustomerRow>>(new Map());
   const [assignment, setAssignment] = useState<Assignment | null>(null);
@@ -53,7 +65,11 @@ export function CustomerList({ query, rows, matching, all, stages, services, peo
   const search = useRef<HTMLInputElement>(null);
 
   const filtered = customerSearch(query);
-  const visit = (to: string) => load(() => router.replace(`/customers${to}`, { scroll: false }));
+  const visit = (to: string) =>
+    load(() => {
+      setQuery(parseCustomerQuery(Object.fromEntries(new URLSearchParams(to))));
+      router.replace(`/customers${to}`, { scroll: false });
+    });
   const go = (change: Partial<CustomerQuery>) => visit(customerSearch(query, change));
 
   // A saved view or the back button changes the search without anyone typing.

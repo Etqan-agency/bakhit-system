@@ -1,8 +1,10 @@
 "use client";
 import { ArrowLeftRight, Bell, Check, Plus, ShoppingBag, Trash2, TriangleAlert, Wallet } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Board } from "@/ui/board";
 import { Logo } from "@/ui/brand";
 import { Bars, Block, Dial, Keys, Page, PageHead, Switch, Tabs, Ticks } from "@/ui/interactive";
+import { Menu } from "@/ui/menu";
 import { Metric } from "@/ui/metric";
 import { Dialog, Drawer, useToast } from "@/ui/overlays";
 import {
@@ -69,16 +71,15 @@ const MONTH = Array.from({ length: 30 }, (_, i) => ({
   value: 8 + ((i * 7) % 13) + Math.round(i / 3),
 }));
 const LANES = [
-  [
-    "عميل جديد",
-    [
-      ["عيادات النور للأسنان", "إدارة الحساب والسمعة"],
-      ["جيم باور هاوس", "تأسيس ملف جديد"],
-    ],
-  ],
-  ["متابعة", [["كافيه ركن القهوة", "فك تعليق وحظر"]]],
-  ["صفقة رابحة", []],
-] as const;
+  { key: "new", title: "عميل جديد", empty: "مفيش حد مستني" },
+  { key: "talks", title: "متابعة", empty: "مفيش صفقات شغّالة" },
+  { key: "won", title: "صفقة رابحة", note: "بتقبل من المتابعة بس", empty: "لسه مفيش صفقات رابحة" },
+];
+const CARDS = [
+  { id: "1", name: "عيادات النور للأسنان", service: "إدارة الحساب والسمعة", lane: "new" },
+  { id: "2", name: "جيم باور هاوس", service: "تأسيس ملف جديد", lane: "new" },
+  { id: "3", name: "كافيه ركن القهوة", service: "فك تعليق وحظر", lane: "talks" },
+];
 
 const Card = ({ title, children }: { title: string; children: ReactNode }) => (
   <Block className="card pad stack">
@@ -95,6 +96,7 @@ export function Showcase() {
   const [metric, setMetric] = useState(0);
   const [dialog, setDialog] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const [cards, setCards] = useState(CARDS);
   const [ticks, setTicks] = useState([
     { id: "a", label: "صلاحية الدخول على الحساب", done: true },
     { id: "b", label: "اللوجو بجودة عالية", done: false },
@@ -161,27 +163,26 @@ export function Showcase() {
         <Tabs label="المراحل" value={view} onChange={setView} options={VIEWS} />
       </Block>
 
-      <div className="g3 board">
-        {LANES.map(([title, cards]) => (
-          <Block key={title} className="lane card">
-            <h2>
-              {title}
-              <small className="num">{cards.length}</small>
-            </h2>
-            {cards.map(([name, service]) => (
-              <div key={name} className="task">
-                <strong>{name}</strong>
-                <small>{service}</small>
-                <div className="between">
-                  <Avatar name="كريم فؤاد" />
-                  <IconButton icon={Check} label="تم" onClick={() => notify("اتسجّل إنه تم")} />
-                </div>
-              </div>
-            ))}
-            {!cards.length && <small>مفيش صفقات هنا لسه</small>}
-          </Block>
-        ))}
-      </div>
+      <Board
+        lanes={LANES}
+        items={cards}
+        laneOf={(c) => c.lane}
+        targets={(c) => (c.lane === "new" ? ["talks"] : ["new", "talks", "won"].filter((l) => l !== c.lane))}
+        onMove={(card, lane) => setCards((all) => all.map((c) => (c.id === card.id ? { ...c, lane } : c)))}
+        render={(card) => (
+          <>
+            <strong>{card.name}</strong>
+            <small>{card.service}</small>
+            <div className="between">
+              <Avatar name="كريم فؤاد" />
+              <Menu
+                label={`خطوات ${card.name}`}
+                items={[{ label: "تم", icon: Check, onSelect: () => notify("اتسجّل إنه تم") }]}
+              />
+            </div>
+          </>
+        )}
+      />
 
       <div className="g3">
         <Card title="أزرار">

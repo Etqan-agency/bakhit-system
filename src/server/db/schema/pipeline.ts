@@ -72,12 +72,16 @@ export const activities = pgTable(
 );
 
 /** The original website request, kept exactly as it arrived. */
-export const webLeads = pgTable("web_leads", {
-  id: id(),
-  customerId: uuid().references(() => customers.id),
-  payload: jsonb().$type<Record<string, unknown>>().notNull(),
-  receivedAt: createdAt(),
-});
+export const webLeads = pgTable(
+  "web_leads",
+  {
+    id: id(),
+    customerId: uuid().references(() => customers.id),
+    payload: jsonb().$type<Record<string, unknown>>().notNull(),
+    receivedAt: createdAt(),
+  },
+  (t) => [index().on(t.customerId, t.receivedAt.desc())],
+);
 
 export const onboardings = pgTable(
   "onboardings",

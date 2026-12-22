@@ -6,6 +6,16 @@ const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE });
 /** Calendar day in Cairo as YYYY-MM-DD */
 export const cairoDay = (at: Date = new Date()): string => dayKey.format(at);
 
+/** Calendar months later. 31 January + 1 month is 28 February, not 3 March. */
+export function addMonths(day: string, months: number): string {
+  const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
+  const lastOfMonth = new Date(Date.UTC(year, month - 1 + months + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1 + months, Math.min(date, lastOfMonth))).toISOString().slice(0, 10);
+}
+export function addDays(day: string, days: number): string {
+  return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
 export const formatDay = (at: Date, withYear = false): string =>
   at.toLocaleDateString(LOCALE, {
     timeZone: TIME_ZONE,

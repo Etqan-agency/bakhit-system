@@ -52,11 +52,22 @@ export const ACTIVITY = {
   note: "ملاحظة",
 } as const;
 
+export const DEAL = { new: "عميل جديد", follow_up: "متابعة", won: "صفقة رابحة", lost: "صفقة خاسرة" } as const;
+
+export const ONBOARDING = {
+  awaiting_pickup: "بانتظار الاستلام",
+  in_progress: "قيد التجهيز",
+  awaiting_customer: "بانتظار العميل",
+  complete: "اكتمل",
+} as const;
+
 export type Level = keyof typeof LEVEL;
 export type JobFunction = keyof typeof FUNCTION;
 export type Stage = keyof typeof STAGE;
 export type Slot = keyof typeof SLOT;
 export type Source = keyof typeof SOURCE;
+export type DealColumn = keyof typeof DEAL;
+export type OnboardingColumn = keyof typeof ONBOARDING;
 export type ActivityType = keyof typeof ACTIVITY;
 
 /** Whoever holds this slot is the one responsible while the customer is in that stage. */

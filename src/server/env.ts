@@ -7,6 +7,8 @@ const schema = z.object({
   COMPANY_EMAIL_DOMAIN: z.string().toLowerCase(),
   SMTP_URL: z.url(),
   MAIL_FROM: z.string(),
+  /** What the website sends with each request form. Without it the endpoint stays closed. */
+  LEADS_TOKEN: z.string().min(24).or(z.literal("")).optional(),
   /** Uploaded files. In production a mounted volume that is part of the backup. */
   STORAGE_DIR: z.string().default("./storage"),
 });

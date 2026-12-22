@@ -11,7 +11,7 @@ import { Switch, Tabs } from "@/ui/interactive";
 import { Dialog, useToast } from "@/ui/overlays";
 import { Avatar, Button, Chip, EmptyState, Field, IconButton, Input, Pit, Select, Textarea } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
-import { claim, dropContact, note, putBranch, putContact, rename, setService } from "./actions";
+import { claim, dropBranch, dropContact, note, putBranch, putContact, rename, setService } from "./actions";
 import { AssignDialog, type Assignee, type Assignment } from "./assign-dialog";
 import { OutLink } from "./bits";
 import styles from "./customers.module.css";
@@ -24,6 +24,7 @@ const values = (form: HTMLFormElement) => {
 
 export const TABS = [
   ["overview", "نظرة عامة"],
+  ["onboarding", "التجهيز"],
   ["branches", "الفروع"],
   ["files", "الملفات"],
   ["story", "القصة الكاملة"],
@@ -39,7 +40,10 @@ export function FileTabs({ id, tab, counts }: { id: string; tab: FileTab; counts
       onChange={(next) =>
         router.replace(`/customers/${id}${next === "overview" ? "" : `?tab=${next}`}`, { scroll: false })
       }
-      options={TABS.map(([key, label]) => [key, label, counts[key]] as const)}
+      // Onboarding has nothing to show until the deal is won.
+      options={TABS.filter(([key]) => key !== "onboarding" || counts.onboarding !== undefined).map(
+        ([key, label]) => [key, label, counts[key]] as const,
+      )}
     />
   );
 }
@@ -408,9 +412,21 @@ export function Branches({ file }: { file: CustomerFile }) {
         width={440}
         title={current ? `تعديل ${current.name}` : "فرع جديد"}
         footer={
-          <Button type="submit" form="branch" primary disabled={busy}>
-            احفظ
-          </Button>
+          <>
+            {current && file.deal?.column !== "won" && (
+              <Button
+                icon={Trash2}
+                disabled={busy}
+                onClick={() => run(() => dropBranch({ customerId: file.id, id: current.id }), close)}
+              >
+                شيله
+              </Button>
+            )}
+            <span className="gap" />
+            <Button type="submit" form="branch" primary disabled={busy}>
+              احفظ
+            </Button>
+          </>
         }
       >
         <form

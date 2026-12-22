@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from "vitest";
+import { RESPONSIBLE } from "@/lib/labels";
 import { can } from "@/lib/policy";
 import { db, pool } from "@/server/db";
 import { customerOwners, customers, departments, users } from "@/server/db/schema";
@@ -38,7 +39,14 @@ test.each([
     const ownerIds = owners.filter((o) => o.customerId === c.id).map((o) => o.userId);
     const stage = depts.find((d) => d.key === DEPARTMENT_OF_STAGE[c.stage])?.id;
     const departmentIds = [...ownerIds.map((id) => departmentOf.get(id)), stage].filter((id) => typeof id === "string");
-    return can(actor, "customer.read", { ownerIds, departmentIds });
+    const needed = RESPONSIBLE[c.stage];
+    const held = owners.some((o) => o.customerId === c.id && o.slot === needed);
+    return can(actor, "customer.read", {
+      ownerIds,
+      departmentIds,
+      vacant: held ? null : needed,
+      caretakerIds: [],
+    });
   });
   expect(listed.map((c) => c.id).sort()).toEqual(allowed.map((c) => c.id).sort());
   if (key === "gm") expect(listed).toHaveLength(all.length);

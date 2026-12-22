@@ -61,13 +61,12 @@ export const NAV: NavSection[] = [
     label: "المسار",
     icon: Route,
     pages: [
-      { href: "/pipeline/sales", label: "المبيعات", icon: ShoppingBag, show: does("sales"), phase: 2 },
+      { href: "/pipeline/sales", label: "المبيعات", icon: ShoppingBag, show: does("sales") },
       {
         href: "/pipeline/onboarding",
         label: "الاستلام والتجهيز",
         icon: PackageCheck,
         show: does("onboarding", "account_mgmt"),
-        phase: 2,
       },
       { href: "/pipeline/operations", label: "التشغيل", icon: Wrench, show: does("operations"), phase: 3 },
       {

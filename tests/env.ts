@@ -7,4 +7,5 @@ export const testEnv = {
   SMTP_URL: "smtp://127.0.0.1:1035",
   MAIL_FROM: "test@abdallah-bakhit.com",
   STORAGE_DIR: "./test-results/storage",
+  LEADS_TOKEN: "only-for-tests-only-for-tests",
 };

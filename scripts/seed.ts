@@ -357,6 +357,22 @@ await db.transaction(async (tx) => {
       if (received) log(customerId, "payment.confirmed", { amount }, member("collections"), receivedAt);
     }
 
+    if (plan.months !== null) {
+      const paidOn = cairoDay(wonAt);
+      const dates = subscriptionDates(paidOn, plan.months);
+      const started = dates.startsOn <= cairoDay();
+      const lockedAt = new Date(`${dates.startsOn}T00:05:00+02:00`);
+      await tx.insert(t.subscriptions).values({
+        customerId,
+        planId: plan.id,
+        value,
+        paidOn,
+        createdAt: wonAt,
+        ...(started && { ...dates, lockedAt }),
+      });
+      if (started) log(customerId, "subscription.started", dates, null, lockedAt);
+    }
+
     const finished = !scenario.onboarding;
     const readyAt = new Date(Math.min(now, wonAt.getTime() + 4 * DAY));
     const [onboarding] = await tx
@@ -399,19 +415,6 @@ await db.transaction(async (tx) => {
 
     if (plan.months !== null) {
       await own("account_manager", member(pick(["accounts", "relationship.manager"])), readyAt);
-      const paidOn = cairoDay(wonAt);
-      const dates = subscriptionDates(paidOn, plan.months);
-      const started = dates.startsOn <= cairoDay();
-      const lockedAt = new Date(`${dates.startsOn}T00:05:00+02:00`);
-      await tx.insert(t.subscriptions).values({
-        customerId,
-        planId: plan.id,
-        value,
-        paidOn,
-        createdAt: wonAt,
-        ...(started && { ...dates, lockedAt }),
-      });
-      if (started) log(customerId, "subscription.started", dates, null, lockedAt);
     }
 
     // Every fourth customer in operations is still waiting for someone to take it.

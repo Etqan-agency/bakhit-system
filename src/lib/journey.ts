@@ -9,6 +9,12 @@ export const FOLLOW_UP_AFTER_DAYS = 3;
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 export const daysSince = (at: Date, now = new Date()) => daysBetween(cairoDay(at), cairoDay(now));
 
+type Talk = { column: string; needsFollowUp: boolean; lastContactAt: Date | null; createdAt: Date };
+/** BR-14, always computed on the spot so a card is never behind the clock. `quick.due` is its SQL twin. */
+export const isDue = (d: Talk, now = new Date()) =>
+  d.column === "follow_up" &&
+  (d.needsFollowUp || daysSince(d.lastContactAt ?? d.createdAt, now) > FOLLOW_UP_AFTER_DAYS);
+
 /** The four steps every customer walks, and where this one stands. `at` = 4 means finished. */
 export function journey(stage: Stage): { steps: string[]; at: number } {
   const last = stage === "one_time" || stage === "done" ? "تم" : "الاشتراك";

@@ -4,12 +4,14 @@ import { z } from "zod";
 import { ACTIVITY, SLOT, SOURCE } from "@/lib/labels";
 import { toE164 } from "@/lib/phone";
 import { action } from "@/server/action";
+import { change, refresh } from "@/server/change";
 import {
   addNote,
   customerFile,
   customerStory,
   finishNote,
   logUpdate,
+  removeBranch,
   removeContact,
   renameCustomer,
   saveBranch,
@@ -33,17 +35,6 @@ const phone = z.string().transform((value, ctx) => {
   ctx.addIssue({ code: "custom", message: "رقم الموبايل مش مظبوط. اكتبه زي 01012345678." });
   return z.NEVER;
 });
-const refresh = () => revalidatePath("/customers", "layout");
-
-/** Saves, then refreshes whatever customer screen is open. */
-const change = <S extends z.ZodType>(
-  schema: S,
-  run: (...args: Parameters<Parameters<typeof action<S, void>>[1]>) => Promise<unknown>,
-) =>
-  action(schema, async (actor, input) => {
-    await run(actor, input);
-    refresh();
-  });
 
 export const quickView = action(customerId, async (actor, id) => {
   const file = await customerFile(actor, id);
@@ -107,6 +98,7 @@ export const putBranch = change(
   }),
   saveBranch,
 );
+export const dropBranch = change(z.object({ customerId, id: z.uuid() }), removeBranch);
 export const setService = change(z.object({ customerId, serviceId: z.uuid(), on: z.boolean() }), toggleService);
 export const note = change(
   z.object({

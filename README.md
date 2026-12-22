@@ -34,12 +34,25 @@ pnpm db:seed              # في terminal تاني، أول مرة بس: دات�
 | `viewer` | مشاهد قسم المبيعات: يشوف وما يعدّلش |
 | `sales` · `sales2` · `onboarding` · `accounts` · `collections` · `operations` · `technical` | موظفين |
 
+## طلبات الموقع
+
+سيرفر الموقع بيبعت كل طلب على `POST /api/leads` ومعاه السر `LEADS_TOKEN` (من `.env`). السر ده للسيرفر بس، ممنوع يتحط في كود بيوصل للمتصفح.
+
+```bash
+curl -X POST http://localhost:3100/api/leads \
+  -H "Authorization: Bearer $LEADS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"مطعم التجربة","contactName":"منى","phone":"01012345678","email":"owner@example.com",
+       "service":"إدارة الحساب والسمعة","branches":[{"name":"فرع المعادي","city":"القاهرة"}],"message":"محتاج عرض سعر"}'
+```
+
+المطلوب `name` و `phone` بس. الرد `201` لعميل جديد، و`200` لو الرقم متسجّل قبل كده (الطلب بيتضاف لملفه، ولو كان خسران بيرجع للمتابعة) أو لو نفس الطلب اتبعت مرتين. للتجربة: `pnpm lead` بيبعت طلب وهمي.
+
 ## الفحوصات
 
 ```bash
 pnpm typecheck && pnpm lint
 pnpm test                 # القواعد والداتابيز، على داتابيز منفصلة اسمها crm_test
-pnpm e2e                  # رحلات الدخول والانضمام والعملاء في المتصفح، على نسخة الـ production (محتاج Google Chrome)
+pnpm e2e                  # رحلات الدخول والانضمام والعملاء والمسار في المتصفح، على نسخة الـ production (محتاج Google Chrome)
 ```
 
 `pnpm test` و `pnpm e2e` بيستخدموا نفس داتابيز الاختبار، فشغّلهم واحد ورا التاني.

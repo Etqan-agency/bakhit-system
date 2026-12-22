@@ -3,6 +3,7 @@ import { cairoDay } from "@/lib/dates";
 import { describeEvent } from "@/lib/events";
 import { daysBetween, fileGaps, nextStep } from "@/lib/journey";
 import { ACTIVITY, type ActivityType, RESPONSIBLE, SLOT, type Slot } from "@/lib/labels";
+import { storedLead } from "@/lib/lead";
 import { type Actor, can } from "@/lib/policy";
 import { db } from "../db";
 import {
@@ -23,10 +24,12 @@ import {
   subscriptions,
   tasks,
   users,
+  webLeads,
 } from "../db/schema";
 import { DomainError } from "../errors";
 import { recordEvent } from "../events/record";
-import { changeCustomer, customerAbilities, customerScope } from "./customers";
+import { changeCustomer, currentDeal, customerAbilities, customerScope } from "./customers";
+import { requireForBranch } from "./onboarding";
 
 export async function canRead(actor: Actor, customerId: string) {
   const found = await db
@@ -40,72 +43,86 @@ export async function canRead(actor: Actor, customerId: string) {
 export async function customerFile(actor: Actor, customerId: string) {
   if (!(await canRead(actor, customerId))) return null;
   const of = { customerId };
-  const [customer, people, owners, places, offered, chosen, [deal], [subscription], onboarding, [work], notes] =
-    await Promise.all([
-      db.query.customers.findFirst({ where: eq(customers.id, customerId) }),
-      db
-        .select()
-        .from(contacts)
-        .where(eq(contacts.customerId, of.customerId))
-        .orderBy(desc(contacts.isPrimary), asc(contacts.createdAt)),
-      db
-        .select({ slot: customerOwners.slot, id: users.id, name: users.name, departmentId: users.departmentId })
-        .from(customerOwners)
-        .innerJoin(users, eq(users.id, customerOwners.userId))
-        .where(eq(customerOwners.customerId, customerId)),
-      db
-        .select()
-        .from(branches)
-        .where(eq(branches.customerId, customerId))
-        .orderBy(asc(branches.createdAt), asc(branches.name)),
-      db.select().from(services).orderBy(asc(services.sort)),
-      db.select().from(customerServices).where(eq(customerServices.customerId, customerId)),
-      db
-        .select({ deal: deals, plan: plans.name })
-        .from(deals)
-        .leftJoin(plans, eq(plans.id, deals.planId))
-        .where(eq(deals.customerId, customerId))
-        .orderBy(desc(deals.createdAt))
-        .limit(1),
-      db
-        .select()
-        .from(subscriptions)
-        .where(eq(subscriptions.customerId, customerId))
-        .orderBy(desc(subscriptions.createdAt))
-        .limit(1),
-      db
-        .select({
-          column: onboardings.column,
-          waitingFor: onboardings.waitingFor,
-          missing: count(
-            sql`case when ${onboardingRequirements.receivedAt} is null then ${onboardingRequirements.id} end`,
-          ),
-        })
-        .from(onboardings)
-        .leftJoin(onboardingRequirements, eq(onboardingRequirements.onboardingId, onboardings.id))
-        .where(eq(onboardings.customerId, customerId))
-        .groupBy(onboardings.id),
-      db
-        .select({
-          open: count(),
-          late: sql`count(*) filter (where ${tasks.dueOn} < ${cairoDay()}::date)`.mapWith(Number),
-        })
-        .from(tasks)
-        .where(and(eq(tasks.customerId, customerId), isNull(tasks.doneAt))),
-      db
-        .select({
-          id: employeeNotes.id,
-          body: employeeNotes.body,
-          at: employeeNotes.createdAt,
-          doneAt: employeeNotes.repliedAt,
-          to: users.name,
-        })
-        .from(employeeNotes)
-        .innerJoin(users, eq(users.id, employeeNotes.toUserId))
-        .where(eq(employeeNotes.customerId, customerId))
-        .orderBy(desc(employeeNotes.createdAt))
-        .limit(5),
-    ]);
+  const [
+    customer,
+    people,
+    owners,
+    places,
+    offered,
+    chosen,
+    [deal],
+    [subscription],
+    [onboarding],
+    [work],
+    notes,
+    [request],
+  ] = await Promise.all([
+    db.query.customers.findFirst({ where: eq(customers.id, customerId) }),
+    db
+      .select()
+      .from(contacts)
+      .where(eq(contacts.customerId, of.customerId))
+      .orderBy(desc(contacts.isPrimary), asc(contacts.createdAt)),
+    db
+      .select({ slot: customerOwners.slot, id: users.id, name: users.name, departmentId: users.departmentId })
+      .from(customerOwners)
+      .innerJoin(users, eq(users.id, customerOwners.userId))
+      .where(eq(customerOwners.customerId, customerId)),
+    db
+      .select()
+      .from(branches)
+      .where(eq(branches.customerId, customerId))
+      .orderBy(asc(branches.createdAt), asc(branches.name)),
+    db.select().from(services).orderBy(asc(services.sort)),
+    db.select().from(customerServices).where(eq(customerServices.customerId, customerId)),
+    db
+      .select({ deal: deals, plan: plans.name })
+      .from(deals)
+      .leftJoin(plans, eq(plans.id, deals.planId))
+      .where(eq(deals.customerId, customerId))
+      .orderBy(desc(deals.createdAt))
+      .limit(1),
+    db
+      .select()
+      .from(subscriptions)
+      .where(eq(subscriptions.customerId, customerId))
+      .orderBy(desc(subscriptions.createdAt))
+      .limit(1),
+    db
+      .select({
+        column: onboardings.column,
+        waitingFor: onboardings.waitingFor,
+        total: count(onboardingRequirements.id),
+        missing: count(
+          sql`case when ${onboardingRequirements.receivedAt} is null then ${onboardingRequirements.id} end`,
+        ),
+      })
+      .from(onboardings)
+      .leftJoin(onboardingRequirements, eq(onboardingRequirements.onboardingId, onboardings.id))
+      .where(eq(onboardings.customerId, customerId))
+      .groupBy(onboardings.id),
+    db
+      .select({
+        open: count(),
+        late: sql`count(*) filter (where ${tasks.dueOn} < ${cairoDay()}::date)`.mapWith(Number),
+      })
+      .from(tasks)
+      .where(and(eq(tasks.customerId, customerId), isNull(tasks.doneAt))),
+    db
+      .select({
+        id: employeeNotes.id,
+        body: employeeNotes.body,
+        at: employeeNotes.createdAt,
+        doneAt: employeeNotes.repliedAt,
+        to: users.name,
+      })
+      .from(employeeNotes)
+      .innerJoin(users, eq(users.id, employeeNotes.toUserId))
+      .where(eq(employeeNotes.customerId, customerId))
+      .orderBy(desc(employeeNotes.createdAt))
+      .limit(5),
+    db.select().from(webLeads).where(eq(webLeads.customerId, customerId)).orderBy(desc(webLeads.receivedAt)).limit(1),
+  ]);
   if (!customer) return null;
   const on = new Set(chosen.map((c) => c.serviceId));
   const responsible = RESPONSIBLE[customer.stage];
@@ -133,13 +150,15 @@ export async function customerFile(actor: Actor, customerId: string) {
     }),
     deal: deal ? { ...deal.deal, plan: deal.plan } : null,
     daysLeft: subscription?.endsOn ? daysBetween(cairoDay(), subscription.endsOn) : null,
+    onboarding: onboarding ?? null,
+    request: request ? { ...storedLead.parse(request.payload), at: request.receivedAt } : null,
     notes,
     abilities,
     nextStep: nextStep({
       stage: customer.stage,
       hasResponsible: owners.some((o) => o.slot === responsible),
       deal: deal?.deal ?? null,
-      onboarding: onboarding[0] ?? null,
+      onboarding: onboarding ?? null,
       tasks: work ?? { open: 0, late: 0 },
       endsOn: subscription?.endsOn ?? null,
     }),
@@ -200,15 +219,18 @@ const REACHES_CUSTOMER: ActivityType[] = ["call", "meeting", "offer_sent", "foll
 
 export async function logUpdate(actor: Actor, input: { customerId: string; type: ActivityType; body: string }) {
   await changeCustomer(actor, input.customerId, "customer.update", async (tx) => {
-    const [deal] = await tx
-      .select({ id: deals.id })
-      .from(deals)
-      .where(eq(deals.customerId, input.customerId))
-      .orderBy(desc(deals.createdAt))
-      .limit(1);
+    const deal = await currentDeal(tx, input.customerId);
     await tx.insert(activities).values({ ...input, dealId: deal?.id, actorId: actor.id });
     if (deal && REACHES_CUSTOMER.includes(input.type)) {
-      await tx.update(deals).set({ lastContactAt: new Date(), needsFollowUp: false }).where(eq(deals.id, deal.id));
+      // The first real contact is what turns a new lead into a deal being followed up.
+      const first = deal.column === "new";
+      await tx
+        .update(deals)
+        .set({ lastContactAt: new Date(), needsFollowUp: false, ...(first && { column: "follow_up" }) })
+        .where(eq(deals.id, deal.id));
+      if (first) {
+        await recordEvent(tx, { type: "deal.follow_up", actorId: actor.id, customerId: input.customerId, data: {} });
+      }
     }
   });
 }
@@ -281,10 +303,26 @@ export async function saveBranch(actor: Actor, { customerId, id, ...details }: B
         .returning();
       if (!updated.length) throw new DomainError("الفرع ده مش موجود.");
     } else {
-      await tx.insert(branches).values({ customerId, ...details });
+      const [branch] = await tx
+        .insert(branches)
+        .values({ customerId, ...details })
+        .returning();
+      if (branch) await requireForBranch(tx, branch);
     }
     const type = id ? "branch.updated" : "branch.added";
     await recordEvent(tx, { type, actorId: actor.id, customerId, data: { name: details.name } });
+  });
+}
+
+export async function removeBranch(actor: Actor, { customerId, id }: { customerId: string; id: string }) {
+  await changeCustomer(actor, customerId, "customer.update", async (tx) => {
+    const mine = and(eq(branches.customerId, customerId), eq(branches.id, id));
+    const [branch] = await tx.select().from(branches).where(mine);
+    if (!branch) return;
+    const deal = await currentDeal(tx, customerId);
+    if (deal?.column === "won") throw new DomainError("الصفقة اتكسبت على الفرع ده، فمينفعش يتشال. تقدر تعدّل بياناته.");
+    await tx.delete(branches).where(mine);
+    await recordEvent(tx, { type: "branch.removed", actorId: actor.id, customerId, data: { name: branch.name } });
   });
 }
 

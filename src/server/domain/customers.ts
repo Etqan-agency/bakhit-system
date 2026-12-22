@@ -1,10 +1,26 @@
-import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNull, like, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  like,
+  notExists,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { latinDigits, normalizeArabic } from "@/lib/arabic";
 import { type CustomerQuery, PAGE_SIZE, type Quick } from "@/lib/customer-query";
 import { cairoDay } from "@/lib/dates";
 import { FOLLOW_UP_AFTER_DAYS } from "@/lib/journey";
 import { type JobFunction, RESPONSIBLE, type Slot, type Source, type Stage } from "@/lib/labels";
-import { type Action, type Actor, can, SLOT_FUNCTIONS } from "@/lib/policy";
+import { type Action, type Actor, CARETAKERS, type CustomerRef, can, SLOT_FUNCTIONS } from "@/lib/policy";
 import { type Db, db, type Tx } from "../db";
 import {
   contacts,
@@ -44,35 +60,55 @@ export async function customerScope(actor: Actor): Promise<SQL | undefined> {
         .where(and(eq(customerOwners.customerId, customers.id), condition)),
     );
   const mine = ownedBy(eq(customerOwners.userId, actor.id));
-  if (actor.level === "employee" || !actor.departmentId) return mine;
+  const free = (Object.keys(RESPONSIBLE) as Stage[]).flatMap((stage) => {
+    const slot = RESPONSIBLE[stage];
+    if (!slot || !can(actor, "slot.claim", { slot })) return [];
+    const holder = db
+      .select({ one: sql`1` })
+      .from(customerOwners)
+      .where(and(eq(customerOwners.customerId, customers.id), eq(customerOwners.slot, slot)));
+    return [and(eq(customers.stage, stage), notExists(holder))];
+  });
+  if (actor.level === "employee" || !actor.departmentId) return or(mine, ...free);
   const [department] = await db.select().from(departments).where(eq(departments.id, actor.departmentId));
   const stages = (Object.keys(DEPARTMENT_OF_STAGE) as Stage[]).filter(
     (s) => DEPARTMENT_OF_STAGE[s] === department?.key,
   );
-  return or(mine, ownedBy(eq(users.departmentId, actor.departmentId)), ...stages.map((s) => eq(customers.stage, s)));
+  return or(
+    mine,
+    ownedBy(eq(users.departmentId, actor.departmentId)),
+    ...stages.map((s) => eq(customers.stage, s)),
+    ...free,
+  );
 }
 
-type Owner = { id: string; departmentId: string | null };
+type Owner = { id: string; slot: Slot; departmentId: string | null };
 /** The view of a customer that lib/policy.ts decides on */
-async function customerRef(conn: Db, stage: Stage, owners: Owner[]) {
+async function customerRef(conn: Db, stage: Stage, owners: Owner[]): Promise<CustomerRef> {
   const key = DEPARTMENT_OF_STAGE[stage];
   const [department] = key ? await conn.select().from(departments).where(eq(departments.key, key)) : [];
   const departmentIds = [...owners.map((o) => o.departmentId), department?.id].filter((id) => typeof id === "string");
-  return { ownerIds: owners.map((o) => o.id), departmentIds };
+  const needed = RESPONSIBLE[stage];
+  return {
+    ownerIds: owners.map((o) => o.id),
+    departmentIds,
+    vacant: owners.some((o) => o.slot === needed) ? null : needed,
+    caretakerIds: owners.filter((o) => CARETAKERS.includes(o.slot)).map((o) => o.id),
+  };
 }
 
 /** Runs a change on one customer: locks it, checks the permission, and keeps change and history together. */
 export async function changeCustomer<T>(
   actor: Actor,
   customerId: string,
-  permission: Extract<Action, "customer.read" | "customer.update" | "customer.assign">,
+  permission: Extract<Action, "customer.read" | "customer.update" | "customer.assign" | "onboarding.manage">,
   run: (tx: Tx, customer: typeof customers.$inferSelect) => Promise<T>,
   conn: Db = db,
 ): Promise<T> {
   return conn.transaction(async (tx) => {
     const [customer] = await tx.select().from(customers).where(eq(customers.id, customerId)).for("update");
     const owners = await tx
-      .select({ id: users.id, departmentId: users.departmentId })
+      .select({ id: users.id, slot: customerOwners.slot, departmentId: users.departmentId })
       .from(customerOwners)
       .innerJoin(users, eq(users.id, customerOwners.userId))
       .where(eq(customerOwners.customerId, customerId));
@@ -84,10 +120,25 @@ export async function changeCustomer<T>(
   });
 }
 
+/** A customer's latest deal is the live one. */
+export async function currentDeal(tx: Tx, customerId: string) {
+  const [deal] = await tx
+    .select()
+    .from(deals)
+    .where(eq(deals.customerId, customerId))
+    .orderBy(desc(deals.createdAt))
+    .limit(1);
+  return deal;
+}
+
 /** What the actor could do with a customer they can already see. For showing and hiding buttons. */
 export async function customerAbilities(actor: Actor, stage: Stage, owners: Owner[]) {
   const ref = await customerRef(db, stage, owners);
-  return { update: can(actor, "customer.update", ref), assign: can(actor, "customer.assign", ref) };
+  return {
+    update: can(actor, "customer.update", ref),
+    assign: can(actor, "customer.assign", ref),
+    onboarding: can(actor, "onboarding.manage", ref),
+  };
 }
 
 const deal = db
@@ -356,6 +407,15 @@ async function assignee(tx: Tx, actor: Actor, userId: string, slot: Slot) {
   return person;
 }
 
+/** Taking a customer in onboarding is what starts the work there. */
+async function startOnboarding(tx: Tx, customerId: string, slot: Slot) {
+  if (slot !== "onboarding") return;
+  await tx
+    .update(onboardings)
+    .set({ column: "in_progress" })
+    .where(and(eq(onboardings.customerId, customerId), eq(onboardings.column, "awaiting_pickup")));
+}
+
 /** BR-10: a decision by a manager. Without a slot it fills whichever one the current stage needs. All or nothing. */
 export async function assignCustomers(actor: Actor, input: { customerIds: string[]; userId: string; slot?: Slot }) {
   await db.transaction(async (all) => {
@@ -375,6 +435,7 @@ export async function assignCustomers(actor: Actor, input: { customerIds: string
           .insert(customerOwners)
           .values({ customerId, slot, ...owner })
           .onConflictDoUpdate({ target: [customerOwners.customerId, customerOwners.slot], set: owner });
+        await startOnboarding(tx, customerId, slot);
         const data = { slot, userId: person.id, name: person.name };
         await recordEvent(tx, { type: "customer.assigned", actorId: actor.id, customerId, data });
       };
@@ -386,14 +447,22 @@ export async function assignCustomers(actor: Actor, input: { customerIds: string
 /** BR-05: the first to claim wins; the database decides, not the order of clicks. */
 export async function claimSlot(actor: Actor, { customerId, slot }: { customerId: string; slot: Slot }) {
   assertCan(actor, "slot.claim", { slot });
-  await changeCustomer(actor, customerId, "customer.read", async (tx) => {
+  const taken = "زميلك سبقك واستلمه.";
+  const isTaken = () =>
+    db.$count(customerOwners, and(eq(customerOwners.customerId, customerId), eq(customerOwners.slot, slot)));
+  const claim = changeCustomer(actor, customerId, "customer.read", async (tx) => {
     const claimed = await tx
       .insert(customerOwners)
       .values({ customerId, slot, userId: actor.id, assignedBy: actor.id })
       .onConflictDoNothing()
       .returning();
-    if (!claimed.length) throw new DomainError("زميلك سبقك واستلمه.");
+    if (!claimed.length) throw new DomainError(taken);
+    await startOnboarding(tx, customerId, slot);
     await recordEvent(tx, { type: "customer.claimed", actorId: actor.id, customerId, data: { slot } });
+  });
+  // Once a colleague took it the actor may not see it any more, but deserves the real reason.
+  await claim.catch(async (error) => {
+    throw (await isTaken()) ? new DomainError(taken) : error;
   });
 }
 
