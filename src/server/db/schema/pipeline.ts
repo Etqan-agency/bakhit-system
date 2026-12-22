@@ -248,3 +248,30 @@ export const instalments = pgTable(
     check("instalments_amount_positive", sql`${t.amount} > 0`),
   ],
 );
+
+/**
+ * What passed its limit (BR-24), so that nobody is told twice. What is late is always read from the customers
+ * themselves; this only remembers what was said, and when it was over.
+ */
+export const escalations = pgTable(
+  "escalations",
+  {
+    id: id(),
+    /** `<kind>:<id>` as in domain/deadlines.ts */
+    key: text().notNull(),
+    customerId: uuid()
+      .notNull()
+      .references(() => customers.id),
+    /** whose managers it concerned at the time */
+    departmentIds: uuid().array().notNull(),
+    /** 1 = the manager knows, 2 = the general manager as well */
+    level: integer().notNull(),
+    raisedAt: ts().notNull(),
+    resolvedAt: ts(),
+  },
+  (t) => [
+    uniqueIndex("escalations_one_open").on(t.key).where(sql`${t.resolvedAt} is null`),
+    index().on(t.resolvedAt),
+    check("escalations_level", sql`${t.level} in (1, 2)`),
+  ],
+);

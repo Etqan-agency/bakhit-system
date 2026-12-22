@@ -10,12 +10,13 @@ import { MISSING, QUEUE } from "@/lib/work";
 import type { Vacancy } from "@/server/domain/share";
 import type { HeldWork, Mate } from "@/server/domain/team";
 import { Tabs } from "@/ui/interactive";
-import { Dialog, Drawer } from "@/ui/overlays";
+import { Drawer } from "@/ui/overlays";
 import { Face } from "@/ui/presence";
-import { ActionsHead, Button, Chip, EmptyState, Field, Input, Skeleton } from "@/ui/primitives";
+import { ActionsHead, Button, Chip, EmptyState, Skeleton } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
-import { nudge, work } from "./actions";
+import { work } from "./actions";
 import styles from "./board.module.css";
+import { NudgeDialog } from "./nudge";
 import { ShareDialog } from "./share-dialog";
 
 /** "بدون مسؤول": on top, with the one button that settles it */
@@ -48,7 +49,6 @@ export function Unowned({ free }: { free: Vacancy[] }) {
 
 const idle = (m: Mate) => !m.awayUntil && m.actions === 0;
 export function Mates({ user, team }: { user: Actor; team: Mate[] }) {
-  const { run, busy, toast } = useRun();
   const [show, setShow] = useState<"all" | "idle" | "away">("all");
   const [poke, setPoke] = useState<Mate | null>(null);
   const others = team.filter((m) => m.id !== user.id);
@@ -131,44 +131,7 @@ export function Mates({ user, team }: { user: Actor; team: Mate[] }) {
           </article>
         ))}
       </div>
-      <Dialog
-        open={poke !== null}
-        onOpenChange={() => setPoke(null)}
-        icon={BellRing}
-        width={440}
-        title={`نكزة لـ ${poke?.name ?? ""}`}
-        note="تنبيه خفيف بيوصله في الجرس"
-        footer={
-          <>
-            <Button onClick={() => setPoke(null)}>إلغاء</Button>
-            <span className="gap" />
-            <Button type="submit" form="nudge" primary icon={BellRing} disabled={busy}>
-              ابعت
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="nudge"
-          className="body"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!poke) return;
-            const text = String(new FormData(e.currentTarget).get("text"));
-            run(
-              () => nudge({ userId: poke.id, text }),
-              () => {
-                setPoke(null);
-                toast(`وصلت لـ ${poke.name}`);
-              },
-            );
-          }}
-        >
-          <Field label="كلمة معاها (اختياري)">
-            <Input name="text" maxLength={140} placeholder="محتاج مساعدة في حاجة؟" />
-          </Field>
-        </form>
-      </Dialog>
+      <NudgeDialog person={poke} close={() => setPoke(null)} />
     </>
   );
 }

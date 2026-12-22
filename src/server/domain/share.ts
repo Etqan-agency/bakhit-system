@@ -1,18 +1,30 @@
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, max, ne, type SQL, sql } from "drizzle-orm";
+import { laterOf } from "@/lib/deadlines";
 import { daysSince, isExpired } from "@/lib/journey";
 import { NEEDS, SLOT, type Slot, type Stage } from "@/lib/labels";
 import { type Actor, can } from "@/lib/policy";
 import { fits, shareOut } from "@/lib/share";
 import { db } from "../db";
-import { customerOwners, customers, issues, subscriptions } from "../db/schema";
+import { customerOwners, customers, events, issues, subscriptions } from "../db/schema";
 import { customerScope, type Handover, handOut, unsolved } from "./customers";
 import { crew, held, mateOf, notLost } from "./team";
 
-type Free = { id: string; name: string; stage: Stage; waited: number };
+type Free = { id: string; name: string; stage: Stage; since: Date; waited: number };
 const manages = (actor: Actor) => actor.level === "gm" || actor.level === "dept_manager";
 
-/** Every role somebody has to take and nobody has, among the customers the actor sees. */
-async function everyVacancy(actor: Actor): Promise<Map<Slot, Free[]>> {
+/** Somebody had them and left them: they wait since then, not since the stage began. */
+async function leftAt(ids: string[]): Promise<Map<string, Date>> {
+  if (!ids.length) return new Map();
+  const rows = await db
+    .select({ id: events.customerId, slot: sql<Slot>`${events.data} ->> 'slot'`, at: max(events.at) })
+    .from(events)
+    .where(and(inArray(events.customerId, ids), eq(events.type, "customer.released")))
+    .groupBy(events.customerId, sql`2`);
+  return new Map(rows.flatMap((r) => (r.at ? [[`${r.id}:${r.slot}`, r.at] as const] : [])));
+}
+
+/** Every role somebody has to take and nobody has. `scope`: only among these customers. */
+export async function vacanciesIn(scope: SQL | undefined): Promise<Map<Slot, Free[]>> {
   const term = db
     .select({ endsOn: subscriptions.endsOn, renewal: subscriptions.renewal })
     .from(subscriptions)
@@ -38,16 +50,23 @@ async function everyVacancy(actor: Actor): Promise<Map<Slot, Free[]>> {
     })
     .from(customers)
     .leftJoinLateral(term, sql`true`)
-    .where(and(await customerScope(actor), ne(customers.stage, "done"), notLost))
+    .where(and(scope, ne(customers.stage, "done"), notLost))
     .orderBy(asc(customers.stageSince), asc(customers.id));
-  const free = new Map<Slot, Free[]>();
-  for (const { id, name, stage, since, term, broken, brokenSince, taken } of rows) {
-    for (const slot of [...NEEDS[stage], ...(broken ? (["technical"] as const) : [])]) {
+  const vacant = rows.flatMap(({ brokenSince, broken, taken, term, since, ...customer }) =>
+    [...NEEDS[customer.stage], ...(broken ? (["technical"] as const) : [])]
       // BR-09: nobody can take an expired one in operations. It waits for the renewal, not for an owner.
-      if (taken.includes(slot) || (slot === "operations" && isExpired(term))) continue;
-      const waited = daysSince(slot === "technical" && brokenSince ? new Date(brokenSince) : since);
-      free.set(slot, [...(free.get(slot) ?? []), { id, name, stage, waited }]);
-    }
+      .filter((slot) => !taken.includes(slot) && !(slot === "operations" && isExpired(term)))
+      .map((slot) => ({
+        ...customer,
+        slot,
+        since: slot === "technical" && brokenSince ? new Date(brokenSince) : since,
+      })),
+  );
+  const left = await leftAt([...new Set(vacant.map((v) => v.id))]);
+  const free = new Map<Slot, Free[]>();
+  for (const { slot, ...v } of vacant) {
+    const since = laterOf(v.since, left.get(`${v.id}:${slot}`));
+    free.set(slot, [...(free.get(slot) ?? []), { ...v, since, waited: daysSince(since) }]);
   }
   return free;
 }
@@ -60,7 +79,7 @@ export type Vacancy = {
 /** What this person can do something about: a manager hands it out, an employee takes it. */
 export async function vacancies(actor: Actor): Promise<Vacancy[]> {
   const team = manages(actor) ? await crew(actor) : [];
-  const all = await everyVacancy(actor);
+  const all = await vacanciesIn(await customerScope(actor));
   return (Object.keys(SLOT) as Slot[]).flatMap((slot): Vacancy[] => {
     const found = all.get(slot);
     if (!found) return [];

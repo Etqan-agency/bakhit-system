@@ -63,3 +63,39 @@
     flex-basis: 100%;
   }
 }
+.limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 6px;
+}
+.limits label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--r);
+  background: var(--fill);
+}
+.limits :global(.input) {
+  flex: none;
+  width: 84px;
+}
+.week {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.week legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.week label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+}

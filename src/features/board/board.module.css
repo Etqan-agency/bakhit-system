@@ -306,3 +306,21 @@
   align-items: center;
   gap: 8px;
 }
+.late td > a:global(.duo) {
+  overflow-wrap: anywhere;
+}
+.small {
+  display: none;
+}
+@media (width <= 899px) {
+  .small {
+    display: inline;
+  }
+  .late :global(.md),
+  .late .wide {
+    display: none;
+  }
+  .late :global(:is(td, th)) {
+    padding-inline: 6px;
+  }
+}

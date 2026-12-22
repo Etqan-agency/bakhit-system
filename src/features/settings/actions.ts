@@ -1,8 +1,10 @@
 "use server";
 import { z } from "zod";
 import { CATALOG, type CatalogName } from "@/lib/catalog";
+import { deadlineRules } from "@/lib/deadline-rules";
 import { change } from "@/server/change";
 import { addEntry, moveEntry, renameEntry, switchEntry } from "@/server/domain/catalog";
+import { setDeadlines } from "@/server/domain/deadlines";
 import { setFollowUpAfter } from "@/server/domain/settings";
 
 const list = z.enum(Object.keys(CATALOG) as [CatalogName, ...CatalogName[]]);
@@ -20,3 +22,4 @@ export const followUp = change(
   z.coerce.number().int().min(1, "يوم واحد على الأقل.").max(30, "30 يوم بالكتير."),
   setFollowUpAfter,
 );
+export const deadlines = change(deadlineRules, setDeadlines);

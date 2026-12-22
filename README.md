@@ -43,6 +43,7 @@ The worker runs these jobs on Cairo time, and also as soon as it starts:
 - Opens the reports for the previous month.
 - Sends renewal alerts.
 - Closes a shift that nobody ended after 14 hours, at the person's last action in the system, and flags it for their manager.
+- Every hour of a working day, looks for whatever waited longer than its limit in the settings. The owner and their manager are told once, and the general manager too once it passes twice the limit.
 - Tells each deal owner at 9 AM how many of their deals need follow-up.
 
 Every minute, it also checks for reminders and snoozed items that are due.
@@ -53,6 +54,7 @@ To see a future day without waiting for it (on your machine only; the changes re
 pnpm job                             # list the jobs
 pnpm job reports.open 2027-01-01     # open the December reports
 pnpm job renewals.alert 2027-01-05   # the alerts that will go out that day
+pnpm job deadlines.check 2027-01-05  # who hears that something is late on that day
 ```
 
 ## Website leads

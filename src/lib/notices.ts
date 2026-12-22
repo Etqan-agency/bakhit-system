@@ -14,6 +14,8 @@ export type NoticeData = {
   nudge: { by: string; text: string | null };
   "leave.added": { by: string; startsOn: string; endsOn: string; substitute: string | null };
   "leave.cover": { name: string; startsOn: string; endsOn: string };
+  /** `waited` null: several at once, and `what` says how many. `leads`: may open the list of all of them. */
+  "deadline.passed": { what: string; waited: string | null; who: string | null; leads: boolean };
   "time.forgotten": { day: string; at: string };
   "time.corrected": { by: string; day: string; before: string | null; after: string | null; reason: string };
   "issue.assigned": { by: string; titles: string[] };
@@ -42,6 +44,10 @@ const sentences: { [K in NoticeType]: (d: NoticeData[K]) => string } = {
   nudge: (d) => (d.text ? `${d.by} بيفكّرك: ${d.text}` : `${d.by} بيفكّرك تبص على شغل النهارده`),
   "leave.added": (d) => `${d.by} سجّل إجازتك ${span(d)}${d.substitute ? `، وبديلك ${d.substitute}` : ""}`,
   "leave.cover": (d) => `إنت بديل ${d.name} ${span(d)}. شغله هيظهر عندك وقتها`,
+  "deadline.passed": (d) =>
+    d.waited
+      ? `عدّى وقته: ${d.what}${d.who ? `، مع ${d.who}` : ""}. بقاله ${d.waited}`
+      : `${d.what} عدّت الوقت المسموح ${d.leads ? "عند فريقك" : "معاك"}`,
   "time.forgotten": (d) =>
     `نسيت تسجّل انصراف يوم ${formatDay(new Date(d.day))}، فاتقفل الساعة ${d.at}. لو مش مظبوط قول لمديرك يصلّحه`,
   "time.corrected": (d) =>
@@ -65,6 +71,7 @@ export function noticeHref(type: string, data: Record<string, unknown>, customer
   if (typeof data.roomId === "string") return `/chat/${data.roomId}`;
   if (type === "nudge" || type.startsWith("leave.")) return "/board";
   if (type.startsWith("time.")) return `/board/time?week=${data.day}`;
+  if (type === "deadline.passed" && !customerId) return data.leads ? "/board/late" : "/board";
   if (type === "deals.quiet") return "/pipeline/sales";
   if (!customerId) return "/customers";
   if (type.startsWith("issue.")) return `/customers/${customerId}?tab=issues`;

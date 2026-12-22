@@ -1,4 +1,5 @@
 import {
+  AlarmClock,
   BadgeCheck,
   CalendarOff,
   ChartColumn,
@@ -55,6 +56,7 @@ export const NAV: NavSection[] = [
         show: (a) => can(a, "company.read"),
       },
       { href: "/board/team", label: "فريقي النهارده", icon: UsersRound, show: leads },
+      { href: "/board/late", label: "عدّى وقته", icon: AlarmClock, show: leads },
       { href: "/board/time", label: "وقتي", icon: Timer },
     ],
   },

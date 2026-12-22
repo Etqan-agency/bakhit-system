@@ -1,6 +1,7 @@
 import type { PgBoss } from "pg-boss";
-import { TIME_ZONE } from "@/lib/dates";
+import { morningOf, TIME_ZONE } from "@/lib/dates";
 import { remindQuietDeals } from "../domain/customers";
+import { escalate } from "../domain/deadlines";
 import { wakeNeeds } from "../domain/needs";
 import { expireInvitations } from "../domain/people";
 import { openReports } from "../domain/reports";
@@ -26,6 +27,14 @@ export const JOBS: Job[] = [
   { name: "reports.open", what: "تقارير الشهر اللي فات تتفتح", cron: "0 1 1-3 * *", run: openReports },
   { name: "needs.wake", what: "التذكيرات والمؤجّل يرجعوا", cron: "* * * * *", run: () => wakeNeeds(), quiet: true },
   { name: "shifts.close", what: "اللي نسي ينصرف", cron: "15 * * * *", run: () => closeForgotten(), quiet: true },
+  {
+    name: "deadlines.check",
+    what: "اللي عدّى وقته يوصل للمدير",
+    cron: "25 8-19 * * *",
+    // On another day: at eleven, when everybody is there.
+    run: (today) => escalate(today ? new Date(morningOf(today).getTime() + 2 * 3_600_000) : undefined),
+    quiet: true,
+  },
   { name: "deals.quiet", what: "صفقات محدش كلّم أصحابها", cron: "5 9 * * *", run: remindQuietDeals },
   { name: "renewals.alert", what: "تنبيهات 30 و15 و7 أيام", cron: "0 9 * * *", run: alertRenewals },
   // Not at the start: the first copy of a new server is still being made then.

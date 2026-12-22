@@ -44,6 +44,8 @@ export type EventData = {
   };
   /** a manager opened the board of an employee as they see it */
   "board.viewed": { userId: string; name: string };
+  /** BR-24, by the system */
+  "deadline.passed": { what: string; waited: string; limit: string };
   "settings.changed": { what: string };
   "customer.created": { source: string };
   "customer.assigned": { slot: Slot; userId: string; name: string };
@@ -124,6 +126,7 @@ const sentences: { [K in EventType]: (d: EventData[K]) => string } = {
   "time.corrected": (d) =>
     `عدّل وقت ${d.name} يوم ${due(d.day)}: ${[d.before ?? "ما كانش متسجّل", d.after ?? "اتشال"].join(" ← ")}. السبب: ${d.reason}`,
   "board.viewed": (d) => `فتح لوحة ${d.name}`,
+  "deadline.passed": (d) => `عدّى الوقت المسموح: ${d.what}. بقاله ${d.waited}، والحد ${d.limit}`,
   "settings.changed": (d) => d.what,
   "customer.created": (d) => (d.source === "website" ? "عميل جديد وصل من الموقع" : "ضاف العميل"),
   "customer.assigned": (d) => `خلّى ${d.name} ${SLOT[d.slot]}`,

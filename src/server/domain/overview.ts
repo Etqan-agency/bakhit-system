@@ -6,7 +6,7 @@ import { customers, events, users } from "../db/schema";
 import { customerScope } from "./customers";
 import { notLost } from "./team";
 
-/** What happened last on the customers this person sees */
+/** What people did last on the customers this person sees. What is late has a page of its own, and would fill this one. */
 export const latestEvents = async (actor: Actor) =>
   db
     .select({
@@ -20,7 +20,7 @@ export const latestEvents = async (actor: Actor) =>
     .from(events)
     .innerJoin(customers, eq(customers.id, events.customerId))
     .leftJoin(users, eq(users.id, events.actorId))
-    .where(and(isNotNull(events.customerId), await customerScope(actor)))
+    .where(and(isNotNull(events.customerId), ne(events.type, "deadline.passed"), await customerScope(actor)))
     .orderBy(desc(events.at))
     .limit(6);
 export type Latest = Awaited<ReturnType<typeof latestEvents>>;
