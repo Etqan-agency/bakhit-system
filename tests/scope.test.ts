@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "vitest";
 import { can } from "@/lib/policy";
 import { db, pool } from "@/server/db";
 import { customerOwners, customers, departments, users } from "@/server/db/schema";
-import { customerScope, DEPARTMENT_OF_STAGE } from "@/server/domain/overview";
+import { customerScope, DEPARTMENT_OF_STAGE } from "@/server/domain/customers";
 import { actorFor } from "./actor";
 
 afterAll(() => pool.end());
@@ -41,7 +41,7 @@ test.each([
     return can(actor, "customer.read", { ownerIds, departmentIds });
   });
   expect(listed.map((c) => c.id).sort()).toEqual(allowed.map((c) => c.id).sort());
-  if (key === "gm") expect(listed).toHaveLength(50);
+  if (key === "gm") expect(listed).toHaveLength(all.length);
   if (key === "collections") expect(listed).toHaveLength(0);
   else expect(listed.length).toBeGreaterThan(0);
 });

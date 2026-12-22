@@ -7,6 +7,8 @@ const schema = z.object({
   COMPANY_EMAIL_DOMAIN: z.string().toLowerCase(),
   SMTP_URL: z.url(),
   MAIL_FROM: z.string(),
+  /** Uploaded files. In production a mounted volume that is part of the backup. */
+  STORAGE_DIR: z.string().default("./storage"),
 });
 
 const parsed = schema.safeParse(process.env);

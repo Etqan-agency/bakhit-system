@@ -1,0 +1,17 @@
+const rule = new Intl.PluralRules("ar");
+/** one, two, 3 to 10, 11 and up */
+type Forms = readonly [one: string, two: string, few: string, many: string];
+
+export function counted(n: number, [one, two, few, many]: Forms): string {
+  const form = rule.select(n);
+  if (form === "one") return one;
+  if (form === "two") return two;
+  return `${n} ${form === "few" ? few : many}`;
+}
+
+export const days = (n: number) => counted(n, ["يوم", "يومين", "أيام", "يوم"]);
+export const tasks = (n: number) => counted(n, ["مهمة واحدة", "مهمتين", "مهام", "مهمة"]);
+export const requirements = (n: number) => counted(n, ["متطلب واحد", "متطلبين", "متطلبات", "متطلب"]);
+export const branches = (n: number) => counted(n, ["فرع واحد", "فرعين", "فروع", "فرع"]);
+export const customers = (n: number) => counted(n, ["عميل واحد", "عميلين", "عملاء", "عميل"]);
+export const deals = (n: number) => counted(n, ["صفقة واحدة", "صفقتين", "صفقات", "صفقة"]);

@@ -1,0 +1,155 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import { z } from "zod";
+import { Reach, StageChip, Story } from "@/features/customers/bits";
+import styles from "@/features/customers/customers.module.css";
+import {
+  Branches,
+  Contacts,
+  Files,
+  FileTabs,
+  FileTools,
+  Gaps,
+  Notes,
+  Owners,
+  Services,
+} from "@/features/customers/file";
+import { formatDay } from "@/lib/dates";
+import { journey } from "@/lib/journey";
+import { SOURCE } from "@/lib/labels";
+import { formatPounds } from "@/lib/money";
+import { branches, days } from "@/lib/plural";
+import { requireUser } from "@/server/auth/session";
+import { customerFile, customerFiles, customerStory } from "@/server/domain/customer-file";
+import { listAssignees } from "@/server/domain/customers";
+import { Block, Page } from "@/ui/interactive";
+import { Chip, Fact, StageProgress } from "@/ui/primitives";
+
+const load = cache(async (id: string) => {
+  const user = await requireUser();
+  const file = z.uuid().safeParse(id).success ? await customerFile(user, id) : null;
+  return file ? { user, file } : notFound();
+});
+const STEP = 50;
+
+export async function generateMetadata({ params }: PageProps<"/customers/[id]">): Promise<Metadata> {
+  return { title: (await load((await params).id)).file.name };
+}
+
+export default async function CustomerPage({ params, searchParams }: PageProps<"/customers/[id]">) {
+  const { user, file } = await load((await params).id);
+  const search = await searchParams;
+  const tab = z.enum(["overview", "branches", "files", "story"]).catch("overview").parse(search.tab);
+  const take = z.coerce.number().int().min(STEP).max(2000).catch(STEP).parse(search.take);
+  const [people, files, story] = await Promise.all([
+    file.abilities.assign ? listAssignees(user) : [],
+    customerFiles(file.id),
+    customerStory(file.id, tab === "story" ? take + 1 : 5),
+  ]);
+  const left = file.daysLeft;
+  return (
+    <Page>
+      <Block className="head">
+        <div>
+          <Link className="link" href="/customers">
+            كل العملاء
+          </Link>
+          <div className={styles.title}>
+            <h1>{file.name}</h1>
+            <StageChip stage={file.stage} />
+            {file.deal?.plan && <Chip>{file.deal.plan}</Chip>}
+            {left !== null && (
+              <Chip tone={left < 0 ? "bad" : left <= 30 ? "warn" : "good"}>
+                {left < 0 ? `خلص من ${days(-left)}` : left === 0 ? "بيخلص النهارده" : `فاضل ${days(left)}`}
+              </Chip>
+            )}
+          </div>
+          <p>
+            {branches(file.branches.length)} · جه من {SOURCE[file.source]}
+          </p>
+        </div>
+        <div className="tools">
+          <FileTools file={file} />
+        </div>
+      </Block>
+      <div className="split">
+        <div className="stack" style={{ gap: 12 }}>
+          <Block className="card pad stack">
+            <StageProgress {...journey(file.stage)} />
+            <div className={styles.next}>
+              <small>الخطوة التالية</small>
+              <strong>{file.nextStep}</strong>
+            </div>
+            {file.primary && <Reach contact={file.primary} />}
+          </Block>
+          <Block>
+            <FileTabs id={file.id} tab={tab} counts={{ branches: file.branches.length, files: files.length }} />
+          </Block>
+          {tab === "overview" && (
+            <>
+              {file.gaps.length > 0 && (
+                <Block className="card pad">
+                  <Gaps file={file} />
+                </Block>
+              )}
+              <Block className="card pad stack">
+                <div className="between">
+                  <h2>آخر اللي حصل</h2>
+                  <Link className="link" href={`/customers/${file.id}?tab=story`}>
+                    القصة الكاملة
+                  </Link>
+                </div>
+                <Story entries={story} />
+              </Block>
+            </>
+          )}
+          {tab === "branches" && (
+            <Block className="card pad stack">
+              <Branches file={file} />
+            </Block>
+          )}
+          {tab === "files" && (
+            <Block className="card pad">
+              <Files file={file} files={files} />
+            </Block>
+          )}
+          {tab === "story" && (
+            <Block className="card pad stack">
+              <h2>القصة الكاملة</h2>
+              <Story entries={story.slice(0, take)} />
+              {story.length > take && (
+                <Link className="btn" scroll={false} href={`/customers/${file.id}?tab=story&take=${take + STEP}`}>
+                  الأقدم
+                </Link>
+              )}
+            </Block>
+          )}
+        </div>
+        <div className="stack" style={{ gap: 12 }}>
+          <Block className="card pad stack">
+            <Owners file={file} people={people} />
+          </Block>
+          <Block className="card pad stack">
+            <Contacts file={file} />
+          </Block>
+          <Block className="card pad stack">
+            <h2>الصفقة</h2>
+            <Fact label="القيمة">{file.deal?.value ? `${formatPounds(file.deal.value)} ج.م` : "لسه ما اتحددتش"}</Fact>
+            {file.deal?.plan && <Fact label="الخطة">{file.deal.plan}</Fact>}
+            {file.deal?.paidOn && <Fact label="تاريخ الدفع">{formatDay(new Date(file.deal.paidOn), true)}</Fact>}
+          </Block>
+          <Block className="card pad">
+            <Services file={file} />
+          </Block>
+          {(file.abilities.assign || file.notes.length > 0) && (
+            <Block className="card pad stack">
+              <Notes file={file} />
+            </Block>
+          )}
+        </div>
+      </div>
+    </Page>
+  );
+}

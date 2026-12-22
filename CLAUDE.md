@@ -6,6 +6,8 @@ Internal CRM for one company. UI copy is polite Egyptian Arabic, RTL. Plan, phas
 - Business rules live only in `src/server/domain`. A server action validates, calls one domain function and returns a `Result`; the domain function checks `assertCan`, changes data and calls `recordEvent` in one transaction.
 - `src/lib/policy.ts` decides permissions. `customerScope` is its SQL twin: change both, `tests/scope.test.ts` compares them.
 - `normalizeArabic` and the SQL function `ar_normalize` must stay equal (`tests/db.test.ts`).
+- The customers list is fully described by its URL: `src/lib/customer-query.ts` parses it for the page, the export and saved views.
+- Uploaded files live in `STORAGE_DIR` and are only served by `/api/files/[id]`, which checks access to the customer.
 - Money is integer piasters. Times are `timestamptz`; calendar days are Cairo days (`cairoDay`).
 - `src/ui/styles/system.css` and `tokens.css` are a faithful copy of the client's design system: do not edit them, add to `additions.css`. Colours only through tokens. Every new shared component also goes on `/design`.
 - Icons are components, so a server page cannot pass one to a client component as a prop. `typecheck` and `build` do not catch this: open the page.

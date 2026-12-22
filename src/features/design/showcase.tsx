@@ -22,6 +22,8 @@ import {
   Select,
   Setting,
   Skeleton,
+  StageProgress,
+  Textarea,
 } from "@/ui/primitives";
 import styles from "./showcase.module.css";
 
@@ -151,6 +153,10 @@ export function Showcase() {
         </Card>
       </div>
 
+      <Card title="خطوات المسار">
+        <StageProgress steps={["المبيعات", "التجهيز", "التشغيل", "الاشتراك"]} at={2} />
+      </Card>
+
       <Block>
         <Tabs label="المراحل" value={view} onChange={setView} options={VIEWS} />
       </Block>
@@ -238,6 +244,7 @@ export function Showcase() {
               ]}
             />
           </Field>
+          <Textarea aria-label="ملاحظة" placeholder="حصل إيه مع العميل؟" rows={2} />
           <SearchInput placeholder="دوّر على عميل" />
         </Card>
         <Card title="بيحمّل">

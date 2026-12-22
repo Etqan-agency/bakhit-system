@@ -54,7 +54,7 @@ export const NAV: NavSection[] = [
     id: "customers",
     label: "العملاء",
     icon: UserRound,
-    pages: [{ href: "/customers", label: "كل العملاء", icon: UserRound, phase: 1 }],
+    pages: [{ href: "/customers", label: "كل العملاء", icon: UserRound }],
   },
   {
     id: "pipeline",

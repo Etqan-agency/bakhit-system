@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { ArrowDown, ArrowUp, ChevronDown, Inbox, type LucideIcon, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, Inbox, type LucideIcon, Search } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 export type Tone = "good" | "info" | "warn" | "bad";
@@ -42,6 +42,12 @@ export const Input = ({ after, ...rest }: ComponentProps<"input"> & { after?: Re
   <span className="input">
     <input {...rest} />
     {after}
+  </span>
+);
+
+export const Textarea = (props: ComponentProps<"textarea">) => (
+  <span className="input area-input">
+    <textarea rows={3} {...props} />
   </span>
 );
 
@@ -119,6 +125,22 @@ export const Progress = ({ value, label }: { value: number; label: string }) => 
   >
     <i style={{ width: `${value}%` }} />
   </div>
+);
+
+/** `at` is the current step; past the end means everything is done. */
+export const StageProgress = ({ steps, at }: { steps: string[]; at: number }) => (
+  <ol className="stages">
+    {steps.map((step, i) => (
+      <li
+        key={step}
+        data-state={i < at ? "done" : i === at ? "now" : "next"}
+        aria-current={i === at ? "step" : undefined}
+      >
+        <i>{i < at ? <Check size={13} strokeWidth={3.5} /> : <span className="num">{i + 1}</span>}</i>
+        {step}
+      </li>
+    ))}
+  </ol>
 );
 
 export const Setting = ({ title, note, children }: { title: string; note?: string; children: ReactNode }) => (

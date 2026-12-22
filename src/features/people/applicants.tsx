@@ -1,12 +1,13 @@
 "use client";
 import { Check, UserPlus, X } from "lucide-react";
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useState } from "react";
 import { timeAgo } from "@/lib/dates";
 import { FUNCTION, type JobFunction } from "@/lib/labels";
 import { type Actor, can } from "@/lib/policy";
 import { Block } from "@/ui/interactive";
-import { Dialog, useToast } from "@/ui/overlays";
+import { Dialog } from "@/ui/overlays";
 import { Avatar, Button, Chip, Field, Select } from "@/ui/primitives";
+import { useRun } from "@/ui/use-run";
 import { approve, reject } from "./actions";
 
 export type Applicant = {
@@ -20,13 +21,11 @@ export type Applicant = {
 type Props = { actor: Actor; applicants: Applicant[]; departments: { id: string; name: string }[] };
 
 export function Applicants({ actor, applicants, departments }: Props) {
-  const toast = useToast();
-  const [busy, start] = useTransition();
+  const { run, busy, toast } = useRun();
   const [open, setOpen] = useState<{ kind: "approve" | "reject"; person: Applicant } | null>(null);
   if (!applicants.length) return null;
 
-  const finish = (result: Awaited<ReturnType<typeof approve>>, done: string) => {
-    if (!result.ok) return toast(result.error, { bad: true });
+  const finish = (done: string) => () => {
     setOpen(null);
     toast(done);
   };
@@ -34,16 +33,13 @@ export function Applicants({ actor, applicants, departments }: Props) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
     if (!open) return;
-    start(async () =>
-      finish(
-        await approve({
-          userId: open.person.id,
-          departmentId: String(data.get("department")),
-          functions: data.getAll("functions") as JobFunction[],
-        }),
-        `${open.person.name} بقى من الفريق`,
-      ),
-    );
+    const { id, name } = open.person;
+    const input = {
+      userId: id,
+      departmentId: String(data.get("department")),
+      functions: data.getAll("functions") as JobFunction[],
+    };
+    run(() => approve(input), finish(`${name} بقى من الفريق`));
   };
 
   // A department manager can only bring people into their own department.
@@ -122,7 +118,7 @@ export function Applicants({ actor, applicants, departments }: Props) {
             <Button
               primary
               disabled={busy}
-              onClick={() => open && start(async () => finish(await reject({ userId: open.person.id }), "الطلب اترفض"))}
+              onClick={() => open && run(() => reject({ userId: open.person.id }), finish("الطلب اترفض"))}
             >
               ارفض الطلب
             </Button>

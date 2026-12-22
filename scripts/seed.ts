@@ -250,6 +250,8 @@ await db.transaction(async (tx) => {
         source: fromWebsite ? "website" : pick(["referral", "social", "ads"]),
         createdBy: fromWebsite ? null : seller.id,
         createdAt,
+        stageSince:
+          wonAgo === null ? createdAt : ago(scenario.stage === "onboarding" ? wonAgo : Math.max(0, wonAgo - 4)),
       })
       .returning();
     if (!customer) throw new Error("Insert returned nothing.");

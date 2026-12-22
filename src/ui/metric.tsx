@@ -9,11 +9,13 @@ type MetricProps = {
   label: string;
   value: number;
   note: string;
+  /** e.g. "%" */
+  suffix?: string;
   pressed?: boolean;
   onPress?: () => void;
   aside?: ReactNode;
 };
-export function Metric({ icon, label, value, note, pressed, onPress, aside }: MetricProps) {
+export function Metric({ icon, label, value, note, suffix, pressed, onPress, aside }: MetricProps) {
   const body = (
     <>
       <span className="between">
@@ -23,8 +25,9 @@ export function Metric({ icon, label, value, note, pressed, onPress, aside }: Me
         </span>
         {aside}
       </span>
-      <b>
+      <b className={suffix && "ltr"}>
         <CountUp value={value} />
+        {suffix}
       </b>
       <small>{note}</small>
     </>

@@ -1,4 +1,4 @@
-import type { JobFunction, Level } from "./labels";
+import type { JobFunction, Level, Slot } from "./labels";
 
 /**
  * The only place that decides who may do what. The server calls `assertCan` before every
@@ -29,15 +29,23 @@ type Resources = {
   "customer.read": CustomerRef;
   "customer.update": CustomerRef;
   "customer.assign": CustomerRef;
-  "onboarding.claim": undefined;
-  "operations.claim": undefined;
-  "issue.claim": undefined;
+  "customer.create": undefined;
+  "slot.claim": { slot: Slot };
   "subscription.make_exception": undefined;
   "collections.read_all": undefined;
   "chat.create_group": undefined;
   "announcement.post": undefined;
 };
 export type Action = keyof Resources;
+
+/** Who is qualified to fill each slot */
+export const SLOT_FUNCTIONS: Record<Slot, JobFunction[]> = {
+  sales: ["sales"],
+  onboarding: ["onboarding", "account_mgmt"],
+  account_manager: ["account_mgmt"],
+  operations: ["operations"],
+  technical: ["technical"],
+};
 
 const isGm = (a: Actor) => a.level === "gm";
 const has = (a: Actor, ...fns: JobFunction[]) => fns.some((f) => a.functions.includes(f));
@@ -58,9 +66,10 @@ const rules: { [K in Action]: (actor: Actor, resource: Resources[K]) => boolean 
   "customer.read": (a, r) => r.ownerIds.includes(a.id) || seesDepartment(a, r.departmentIds),
   "customer.update": (a, r) => r.ownerIds.includes(a.id) || managesAny(a, r.departmentIds),
   "customer.assign": (a, r) => managesAny(a, r.departmentIds),
-  "onboarding.claim": (a) => has(a, "onboarding", "account_mgmt"),
-  "operations.claim": (a) => has(a, "operations"),
-  "issue.claim": (a) => has(a, "technical"),
+  // Only people who then get to see the customer: it starts in the sales stage.
+  "customer.create": (a) => isGm(a) || has(a, "sales"),
+  // New sales leads are handed out by the manager, never picked.
+  "slot.claim": (a, r) => r.slot !== "sales" && has(a, ...SLOT_FUNCTIONS[r.slot]),
   "subscription.make_exception": isGm,
   "collections.read_all": (a) => isGm(a) || has(a, "collections"),
   "chat.create_group": isGm,

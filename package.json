@@ -23,6 +23,7 @@
     "better-auth": "^1.7.31",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
+    "exceljs": "^4.4.0",
     "lucide-react": "^1.94.0",
     "motion": "^15.0.3",
     "next": "^16.5.3",

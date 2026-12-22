@@ -6,4 +6,5 @@ export const testEnv = {
   COMPANY_EMAIL_DOMAIN: "abdallah-bakhit.com",
   SMTP_URL: "smtp://127.0.0.1:1035",
   MAIL_FROM: "test@abdallah-bakhit.com",
+  STORAGE_DIR: "./test-results/storage",
 };

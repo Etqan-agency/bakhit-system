@@ -50,7 +50,7 @@ test("an employee sees only their own part of the system", async ({ page }) => {
 });
 
 test("a forgotten password is replaced through email", async ({ page }) => {
-  const email = "sales2@abdallah-bakhit.com";
+  const email = "accounts@abdallah-bakhit.com";
   const password = `New-${randomUUID()}`;
   await page.goto("/login");
   await page.getByRole("button", { name: "نسيت كلمة المرور؟" }).click();
