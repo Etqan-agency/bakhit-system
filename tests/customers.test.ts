@@ -4,15 +4,12 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { parseCustomerQuery } from "@/lib/customer-query";
 import type { Actor } from "@/lib/policy";
 import { db, pool } from "@/server/db";
-import { contacts, customerOwners, customers, deals, events, files } from "@/server/db/schema";
+import { contacts, customerOwners, customers, deals, events, files, rooms } from "@/server/db/schema";
 import {
-  addNote,
   customerFile,
   customerFiles,
   customerStory,
-  finishNote,
   logUpdate,
-  notesFor,
   removeContact,
   saveContact,
   toggleService,
@@ -28,6 +25,7 @@ import {
   summariseCustomers,
 } from "@/server/domain/customers";
 import { addFile, findFile } from "@/server/domain/files";
+import { addNote, answerNote, needsYou } from "@/server/domain/needs";
 import { env } from "@/server/env";
 import { actorFor } from "./actor";
 
@@ -287,14 +285,16 @@ describe("the file", () => {
   });
   test("a note reaches the owner's board until they finish it", async () => {
     const id = await add(seller);
-    await expect(addNote(manager, { customerId: id, toUserId: other.id, body: "كلّمه" })).rejects.toThrow();
-    await addNote(manager, { customerId: id, toUserId: seller.id, body: "كلّمه النهارده" });
-    const [note] = await notesFor(seller);
-    expect(note).toMatchObject({ body: "كلّمه النهارده", customerId: id });
-    await finishNote(other, note?.id as string);
-    expect(await notesFor(seller)).toHaveLength(1);
-    await finishNote(seller, note?.id as string);
-    expect(await notesFor(seller)).toHaveLength(0);
+    const ask = { customerId: id, kind: "task" as const };
+    const waiting = async () => (await needsYou(seller)).filter((n) => n.kind === "note" && n.customer?.id === id);
+    await expect(addNote(manager, { ...ask, toUserId: other.id, body: "كلّمه" })).rejects.toThrow();
+    await addNote(manager, { ...ask, toUserId: seller.id, body: "كلّمه النهارده" });
+    const [note] = await waiting();
+    expect(note).toMatchObject({ title: "كلّمه النهارده", by: manager.name });
+    await answerNote(other, { id: note?.id as string, reply: null });
+    expect(await waiting()).toHaveLength(1);
+    await answerNote(seller, { id: note?.id as string, reply: null });
+    expect(await waiting()).toHaveLength(0);
   });
 });
 
@@ -346,5 +346,6 @@ test("the list stays quick with ten thousand customers", async () => {
     expect(took).toBeLessThan(800);
   }
   await db.delete(deals).where(sql`customer_id in (select id from customers where name like 'شركة رقم %')`);
+  await db.delete(rooms).where(sql`customer_id in (select id from customers where name like 'شركة رقم %')`);
   await db.delete(customers).where(sql`name like 'شركة رقم %'`);
 });

@@ -21,6 +21,8 @@ import {
   onboardingRequirements,
   onboardings,
   plans,
+  reminders,
+  rooms,
   services,
   subscriptions,
   tasks,
@@ -58,6 +60,8 @@ export async function customerFile(actor: Actor, customerId: string) {
     [trouble],
     notes,
     [request],
+    [room],
+    reminding,
   ] = await Promise.all([
     db.query.customers.findFirst({ where: eq(customers.id, customerId) }),
     db
@@ -122,6 +126,8 @@ export async function customerFile(actor: Actor, customerId: string) {
         id: employeeNotes.id,
         body: employeeNotes.body,
         at: employeeNotes.createdAt,
+        kind: employeeNotes.kind,
+        reply: employeeNotes.reply,
         doneAt: employeeNotes.repliedAt,
         to: users.name,
       })
@@ -131,6 +137,12 @@ export async function customerFile(actor: Actor, customerId: string) {
       .orderBy(desc(employeeNotes.createdAt))
       .limit(5),
     db.select().from(webLeads).where(eq(webLeads.customerId, customerId)).orderBy(desc(webLeads.receivedAt)).limit(1),
+    db.select({ id: rooms.id }).from(rooms).where(eq(rooms.customerId, customerId)),
+    db
+      .select({ id: reminders.id, at: reminders.remindAt, note: reminders.note })
+      .from(reminders)
+      .where(and(eq(reminders.customerId, customerId), eq(reminders.userId, actor.id), isNull(reminders.doneAt)))
+      .orderBy(asc(reminders.remindAt)),
   ]);
   if (!customer) return null;
   const on = new Set(chosen.map((c) => c.serviceId));
@@ -170,6 +182,9 @@ export async function customerFile(actor: Actor, customerId: string) {
     onboarding: onboarding ?? null,
     request: request ? { ...storedLead.parse(request.payload), at: request.receivedAt } : null,
     notes,
+    roomId: room?.id ?? null,
+    /** the actor's own, nobody else sees them */
+    reminders: reminding,
     abilities,
     nextStep: nextStep({
       stage: customer.stage,
@@ -362,41 +377,6 @@ export async function toggleService(actor: Actor, input: { customerId: string; s
     await recordEvent(tx, { type, actorId: actor.id, customerId, data: { name: service.name } });
   });
 }
-
-/** BR-17: a word from management to one of the owners. Internal, and it waits on that person's board. */
-export async function addNote(actor: Actor, input: { customerId: string; toUserId: string; body: string }) {
-  await changeCustomer(actor, input.customerId, "customer.assign", async (tx) => {
-    const [owner] = await tx
-      .select()
-      .from(customerOwners)
-      .where(and(eq(customerOwners.customerId, input.customerId), eq(customerOwners.userId, input.toUserId)))
-      .limit(1);
-    if (!owner) throw new DomainError("الملاحظة بتتبعت لحد من المسؤولين عن العميل.");
-    await tx.insert(employeeNotes).values({ ...input, fromUserId: actor.id, kind: "alert" });
-  });
-}
-
-export const notesFor = (actor: Actor) =>
-  db
-    .select({
-      id: employeeNotes.id,
-      body: employeeNotes.body,
-      at: employeeNotes.createdAt,
-      from: users.name,
-      customerId: customers.id,
-      customer: customers.name,
-    })
-    .from(employeeNotes)
-    .innerJoin(users, eq(users.id, employeeNotes.fromUserId))
-    .innerJoin(customers, eq(customers.id, employeeNotes.customerId))
-    .where(and(eq(employeeNotes.toUserId, actor.id), isNull(employeeNotes.repliedAt)))
-    .orderBy(desc(employeeNotes.createdAt));
-
-export const finishNote = (actor: Actor, noteId: string) =>
-  db
-    .update(employeeNotes)
-    .set({ repliedAt: new Date() })
-    .where(and(eq(employeeNotes.id, noteId), eq(employeeNotes.toUserId, actor.id), isNull(employeeNotes.repliedAt)));
 
 export const customerFiles = (customerId: string) =>
   db

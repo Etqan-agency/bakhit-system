@@ -1,12 +1,15 @@
 "use client";
 import { ArrowLeftRight, Bell, Check, Plus, ShoppingBag, Trash2, TriangleAlert, Wallet } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { NeedList } from "@/features/needs/needs";
+import { type Need, PRESENCE, type Presence } from "@/lib/needs";
 import { Board } from "@/ui/board";
 import { Logo } from "@/ui/brand";
 import { Bars, Block, Dial, Keys, Page, PageHead, Switch, Tabs, Ticks } from "@/ui/interactive";
 import { Menu } from "@/ui/menu";
 import { Metric } from "@/ui/metric";
 import { Dialog, Drawer, useToast } from "@/ui/overlays";
+import { Face } from "@/ui/presence";
 import {
   Avatar,
   Button,
@@ -29,6 +32,32 @@ import {
 } from "@/ui/primitives";
 import styles from "./showcase.module.css";
 
+const NEEDS: Need[] = [
+  {
+    key: "note:sample",
+    kind: "note",
+    id: "sample",
+    note: "question",
+    title: "العميل راضي عن الشغل؟ التجديد قرّب.",
+    by: "رانيا البدري",
+    customer: { id: "sample", name: "عيادات النور للأسنان" },
+    href: "/design",
+    at: new Date("2026-12-22T09:00:00Z"),
+    important: false,
+  },
+  {
+    key: "announcement:sample",
+    kind: "announcement",
+    id: "sample",
+    note: null,
+    title: "إجازة رأس السنة يوم الخميس.",
+    by: null,
+    customer: null,
+    href: "/design",
+    at: new Date("2026-12-22T08:00:00Z"),
+    important: true,
+  },
+];
 const TOKENS = [
   "--blue",
   "--royal",
@@ -253,6 +282,15 @@ export function Showcase() {
           <Skeleton />
           <Skeleton width="82%" />
           <Skeleton height={88} />
+        </Card>
+        <Card title="يحتاجك، وحالة الزميل">
+          <NeedList needs={NEEDS} />
+          {(Object.entries(PRESENCE) as [Presence, string][]).map(([key, label]) => (
+            <span key={key} className="row">
+              <Face name="يارا الطحان" presence={key} />
+              {label}
+            </span>
+          ))}
         </Card>
         <Block className="card">
           <EmptyState title="مفيش حاجة هنا">أول ما تضيف عميل هيظهر في المكان ده.</EmptyState>

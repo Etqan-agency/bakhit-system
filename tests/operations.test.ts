@@ -26,7 +26,8 @@ import {
   solveIssue,
   startIssue,
 } from "@/server/domain/issues";
-import { readNotice, unreadNotices } from "@/server/domain/notices";
+import { needsYou } from "@/server/domain/needs";
+import { readNotice } from "@/server/domain/notices";
 import {
   addTask,
   finishService,
@@ -266,11 +267,15 @@ describe("issues", () => {
     expect((await issuesOf(id))[0]).toMatchObject({ status: "open", reopened: 1, specialist: { id: technician.id } });
     expect(await holder(id, "technical")).toBe(technician.id);
     expect((await issuesDesk(technician)).mine.some((i) => i.id === ref.id)).toBe(true);
-    const notice = (await unreadNotices(technician)).find((x) => x.customerId === id && x.type === "issue.reopened");
+    const waiting = async () =>
+      (await needsYou(technician)).filter(
+        (n) => n.kind === "notice" && n.customer?.id === id && /رجعت تاني/.test(n.title),
+      );
+    const [notice] = await waiting();
     await readNotice(operator, notice?.id as string);
-    expect((await unreadNotices(technician)).some((x) => x.id === notice?.id)).toBe(true);
+    expect(await waiting()).toHaveLength(1);
     await readNotice(technician, notice?.id as string);
-    expect((await unreadNotices(technician)).some((x) => x.id === notice?.id)).toBe(false);
+    expect(await waiting()).toHaveLength(0);
   });
   test("refused: the wrong people, someone who is no specialist, and the slot without an issue", async () => {
     const id = await add({ owners: { ...owners(), sales: seller } });

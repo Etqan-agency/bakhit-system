@@ -1,0 +1,10 @@
+.tool:global(.btn.icon) {
+  width: 34px;
+  min-height: 34px;
+}
+@media (width <= 899px) {
+  .tool:global(.btn.icon) {
+    width: 40px;
+    min-height: 40px;
+  }
+}

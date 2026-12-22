@@ -1,11 +1,13 @@
 import { and, asc, desc, eq, gt, lte } from "drizzle-orm";
 import type { JobFunction } from "@/lib/labels";
+import type { Presence } from "@/lib/needs";
 import type { Actor } from "@/lib/policy";
 import { db } from "../db";
 import { departments, invitations, sessions, userFunctions, users } from "../db/schema";
 import { env } from "../env";
 import { assertCan, DomainError } from "../errors";
 import { recordEvent } from "../events/record";
+import { announce } from "../live";
 
 export const isCompanyEmail = (email: string) => email.toLowerCase().endsWith(`@${env.COMPANY_EMAIL_DOMAIN}`);
 
@@ -139,3 +141,14 @@ export async function expireInvitations(now = new Date()) {
     .returning({ id: invitations.id });
   return rows.length;
 }
+
+/** "حالتي": colleagues see it next to the name, and "do not disturb" quiets the bell. */
+export const setPresence = (actor: Actor, presence: Presence) =>
+  db.transaction(async (tx) => {
+    await tx.update(users).set({ presence }).where(eq(users.id, actor.id));
+    await announce(tx, { k: "change" });
+  });
+export const presenceOf = async (actor: Actor): Promise<Presence> => {
+  const [me] = await db.select({ presence: users.presence }).from(users).where(eq(users.id, actor.id));
+  return me?.presence ?? "available";
+};

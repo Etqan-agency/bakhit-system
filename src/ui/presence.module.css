@@ -1,0 +1,24 @@
+.dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 0 1.5px var(--solid);
+}
+.dot[data-presence="busy"] {
+  background: var(--lemon);
+}
+.dot[data-presence="dnd"] {
+  background: var(--rose);
+}
+.face {
+  font-style: normal;
+  position: relative;
+  flex: none;
+}
+.face .dot {
+  position: absolute;
+  bottom: -1px;
+  inset-inline-end: -1px;
+}

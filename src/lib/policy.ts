@@ -46,6 +46,7 @@ type Resources = {
   "payments.confirm": CustomerRef;
   "subscription.make_exception": undefined;
   "collections.read_all": undefined;
+  "chat.use": undefined;
   "chat.create_group": undefined;
   "announcement.post": undefined;
 };
@@ -116,6 +117,8 @@ const rules: { [K in Action]: (actor: Actor, resource: Resources[K]) => boolean 
   // BR-07
   "subscription.make_exception": isGm,
   "collections.read_all": collectsAll,
+  "chat.use": () => true,
+  // BR-16
   "chat.create_group": isGm,
   "announcement.post": (a) => isGm(a) || has(a, "management"),
 };

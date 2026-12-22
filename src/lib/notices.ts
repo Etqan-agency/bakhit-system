@@ -1,8 +1,16 @@
 import { formatDay, formatMonth } from "./dates";
-import { days, issues } from "./plural";
+import { customers, days, deals, issues } from "./plural";
 
 /** What reaches a colleague because of someone else's work, or the clock. Add here first, then send it. */
 export type NoticeData = {
+  /** `count` when one decision handed over several customers at once */
+  "customer.assigned": { by: string; count: number };
+  "deals.quiet": { day: string; count: number };
+  "chat.mention": { by: string; roomId: string; text: string };
+  /** to whoever published the announcement */
+  "chat.reply": { by: string; roomId: string; text: string };
+  "chat.added": { by: string; roomId: string; name: string };
+  "note.replied": { by: string; note: string; reply: string | null };
   "issue.assigned": { by: string; titles: string[] };
   "issue.reopened": { by: string; title: string };
   "issue.solved": { by: string; title: string; left: number };
@@ -16,6 +24,12 @@ export type NoticeData = {
 export type NoticeType = keyof NoticeData;
 
 const sentences: { [K in NoticeType]: (d: NoticeData[K]) => string } = {
+  "customer.assigned": (d) => `${d.by} سلّمك ${d.count > 1 ? customers(d.count) : "العميل ده"}`,
+  "deals.quiet": (d) => `${deals(d.count)} محدش كلّم أصحابها من فترة. ابدأ بيها النهارده`,
+  "chat.mention": (d) => `${d.by} أشارلك: ${d.text}`,
+  "chat.reply": (d) => `${d.by} رد على إعلانك: ${d.text}`,
+  "chat.added": (d) => `${d.by} ضافك لمجموعة «${d.name}»`,
+  "note.replied": (d) => (d.reply ? `${d.by} رد على «${d.note}»: ${d.reply}` : `${d.by} خلّص «${d.note}»`),
   "issue.assigned": (d) => `${d.by} سلّمك: ${d.titles.join("، ")}`,
   "issue.reopened": (d) => `«${d.title}» رجعت تاني، وفتحها ${d.by}`,
   "issue.solved": (d) => `${d.by} حل «${d.title}»${d.left ? `، ولسه فاضل ${issues(d.left)}` : ""}`,
@@ -30,5 +44,12 @@ export function describeNotice(type: string, data: unknown): string {
   const sentence = sentences[type as NoticeType] as ((d: unknown) => string) | undefined;
   return sentence ? sentence(data) : type;
 }
-/** The tab of the customer file that a notice is about */
-export const noticeTab = (type: string) => (type.startsWith("issue.") ? "issues" : "subscription");
+/** Where to go to act on it */
+export function noticeHref(type: string, data: Record<string, unknown>, customerId: string | null): string {
+  if (typeof data.roomId === "string") return `/chat/${data.roomId}`;
+  if (type === "deals.quiet") return "/pipeline/sales";
+  if (!customerId) return "/customers";
+  if (type.startsWith("issue.")) return `/customers/${customerId}?tab=issues`;
+  if (/^(renewal|subscription|report)\./.test(type)) return `/customers/${customerId}?tab=subscription`;
+  return `/customers/${customerId}`;
+}

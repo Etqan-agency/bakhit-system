@@ -73,9 +73,15 @@ test("from a website request to a finished onboarding", async ({ page, browser, 
   const clerk = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   const late = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   await open(clerk, "onboarding", "/pipeline/onboarding");
+  // Cut off from live updates, so it still shows what was true a moment ago. The other one follows along.
+  await late.route("**/api/live?*", (route) => route.abort());
   await open(late, "relationship.manager", "/pipeline/onboarding");
+  const watcher = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await open(watcher, "gm", "/pipeline/onboarding");
+  await expect(cardIn(watcher, "بانتظار الاستلام")).toBeVisible();
   await cardIn(clerk, "بانتظار الاستلام").getByRole("button", { name: "استلام" }).click();
   await expect(cardIn(clerk, "قيد التجهيز")).toContainText("محمود شاهين");
+  await expect(cardIn(watcher, "قيد التجهيز")).toContainText("محمود شاهين");
   await cardIn(late, "بانتظار الاستلام").getByRole("button", { name: "استلام" }).click();
   await expect(late.locator(".toast:not([inert])")).toContainText("زميلك سبقك واستلمه");
 

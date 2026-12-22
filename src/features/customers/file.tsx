@@ -1,17 +1,33 @@
 "use client";
-import { FileUp, MapPin, Pencil, Plus, StickyNote, Trash2, UserPlus } from "lucide-react";
+import {
+  AlarmClock,
+  FileUp,
+  MapPin,
+  MessagesSquare,
+  Pencil,
+  Plus,
+  StickyNote,
+  Trash2,
+  UserPlus,
+  X,
+} from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type DragEvent, useState } from "react";
+import { doneReminder } from "@/features/needs/actions";
+import { NoteDialog, RemindDialog } from "@/features/needs/forms";
 import { formatDay } from "@/lib/dates";
 import type { Gap } from "@/lib/journey";
 import { SLOT, type Slot } from "@/lib/labels";
+import { NOTE_KIND } from "@/lib/needs";
 import { displayPhone } from "@/lib/phone";
 import type { CustomerFile, customerFiles } from "@/server/domain/customer-file";
 import { Switch, Tabs } from "@/ui/interactive";
+import { Menu } from "@/ui/menu";
 import { Dialog, useToast } from "@/ui/overlays";
-import { Avatar, Button, Chip, EmptyState, Field, IconButton, Input, Pit, Select, Textarea } from "@/ui/primitives";
+import { Avatar, Button, Chip, EmptyState, Field, IconButton, Input, Pit } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
-import { claim, dropBranch, dropContact, note, putBranch, putContact, rename, setService } from "./actions";
+import { claim, dropBranch, dropContact, putBranch, putContact, rename, setService } from "./actions";
 import { AssignDialog, type Assignee, type Assignment } from "./assign-dialog";
 import { OutLink } from "./bits";
 import styles from "./customers.module.css";
@@ -53,16 +69,42 @@ export function FileTabs({ id, tab, counts }: { id: string; tab: FileTab; counts
   );
 }
 
-export function FileTools({ file }: { file: CustomerFile }) {
+export function FileTools({ file, me }: { file: CustomerFile; me: string }) {
   const { run, busy } = useRun();
-  const [open, setOpen] = useState<"update" | "rename" | null>(null);
+  const [open, setOpen] = useState<"update" | "rename" | "remind" | "note" | null>(null);
   const close = () => setOpen(null);
-  if (!file.abilities.update) return null;
+  const owners = [...new Map(file.slots.flatMap((s) => (s.owner ? [[s.owner.id, s.owner.name] as const] : [])))];
+  const room = file.roomId && (
+    <Link className="btn" href={`/chat/${file.roomId}`}>
+      <MessagesSquare size={15} />
+      غرفة الفريق
+    </Link>
+  );
+  const remind = (
+    <Button icon={AlarmClock} onClick={() => setOpen("remind")}>
+      ذكّرني
+    </Button>
+  );
+  const remindDialog = <RemindDialog open={open === "remind"} close={close} customer={file} />;
+  if (!file.abilities.update) {
+    return (
+      <>
+        {room}
+        {remind}
+        {remindDialog}
+      </>
+    );
+  }
   return (
     <>
-      <Button icon={Pencil} onClick={() => setOpen("rename")}>
-        تعديل الاسم
+      <Menu label="خطوات تانية" items={[{ label: "تعديل الاسم", icon: Pencil, onSelect: () => setOpen("rename") }]} />
+      {room}
+      {remind}
+      <Button icon={StickyNote} onClick={() => setOpen("note")}>
+        ملاحظة لموظف
       </Button>
+      {remindDialog}
+      <NoteDialog open={open === "note"} close={close} customer={file} people={owners.filter(([id]) => id !== me)} />
       <Button primary icon={Plus} onClick={() => setOpen("update")}>
         سجّل تحديث
       </Button>
@@ -323,57 +365,42 @@ export function Services({ file }: { file: CustomerFile }) {
   );
 }
 
-export function Notes({ file }: { file: CustomerFile }) {
-  const { run, busy, toast } = useRun();
-  const owners = [...new Map(file.slots.flatMap((s) => (s.owner ? [[s.owner.id, s.owner.name] as const] : [])))];
-  if (!file.abilities.assign && !file.notes.length) return null;
+/** What colleagues asked of each other about this customer, and what came back */
+export const Notes = ({ notes }: { notes: CustomerFile["notes"] }) => (
+  <>
+    <h2>ملاحظات بين الفريق</h2>
+    {notes.map((n) => (
+      <div key={n.id} className="fact">
+        <p>{n.body}</p>
+        {n.reply && <p>↩ {n.reply}</p>}
+        <small>
+          {NOTE_KIND[n.kind]} لـ {n.to} · {formatDay(n.at)} · {n.doneAt ? "خلصت" : "لسه مفتوحة"}
+        </small>
+      </div>
+    ))}
+  </>
+);
+
+/** The actor's own, waiting for their morning */
+export function Reminders({ file }: { file: CustomerFile }) {
+  const { run, busy } = useRun();
   return (
     <>
-      <h2>ملاحظات الإدارة</h2>
-      {file.notes.map((n) => (
-        <div key={n.id} className="fact">
-          <p>{n.body}</p>
-          <small>
-            لـ {n.to} · {formatDay(n.at)}
-            {n.doneAt && " · اتعملت"}
-          </small>
+      <h2>هفكّرك</h2>
+      {file.reminders.map((r) => (
+        <div key={r.id} className="between">
+          <span className="duo">
+            <strong>{formatDay(r.at)}</strong>
+            {r.note && <small>{r.note}</small>}
+          </span>
+          <IconButton
+            icon={X}
+            label={`الغي تذكير ${formatDay(r.at)}`}
+            disabled={busy}
+            onClick={() => run(() => doneReminder(r.id))}
+          />
         </div>
       ))}
-      {file.abilities.assign &&
-        (owners.length ? (
-          <form
-            className={styles.update}
-            onSubmit={(e) => {
-              e.preventDefault();
-              const form = e.currentTarget;
-              const get = values(form);
-              run(
-                () => note({ customerId: file.id, toUserId: get("to"), body: get("body") }),
-                () => {
-                  form.reset();
-                  toast("الملاحظة وصلت للوحته");
-                },
-              );
-            }}
-          >
-            <Textarea
-              name="body"
-              aria-label="الملاحظة"
-              placeholder="بتظهر فورًا في لوحة المسؤول، والعميل مش بيشوفها"
-              required
-              maxLength={1000}
-              rows={2}
-            />
-            <div className="between">
-              <Select name="to" label="لمين" options={owners} />
-              <Button type="submit" icon={StickyNote} disabled={busy}>
-                ابعت
-              </Button>
-            </div>
-          </form>
-        ) : (
-          <small>أسند العميل لحد الأول عشان تقدر تبعتله ملاحظة.</small>
-        ))}
     </>
   );
 }

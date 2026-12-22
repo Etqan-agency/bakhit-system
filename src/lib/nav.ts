@@ -101,7 +101,7 @@ export const NAV: NavSection[] = [
     id: "chat",
     label: "المحادثات",
     icon: MessagesSquare,
-    pages: [{ href: "/chat", label: "المحادثات", icon: MessagesSquare, phase: 5 }],
+    pages: [{ href: "/chat", label: "المحادثات", icon: MessagesSquare }],
   },
   {
     id: "team",

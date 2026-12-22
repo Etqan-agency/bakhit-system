@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ISSUE, type IssueType } from "@/lib/labels";
 import { action } from "@/server/action";
@@ -14,7 +13,6 @@ import {
   solveIssue,
   startIssue,
 } from "@/server/domain/issues";
-import { readNotice } from "@/server/domain/notices";
 import {
   addTask,
   finishService,
@@ -73,9 +71,4 @@ export const solve = action(item, async (actor, input) => {
   const left = await solveIssue(actor, input);
   refresh();
   return left;
-});
-
-export const seen = action(z.uuid(), async (actor, id) => {
-  await readNotice(actor, id);
-  revalidatePath("/board");
 });

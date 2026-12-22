@@ -10,7 +10,7 @@ import {
   UsersRound,
   Wrench,
 } from "lucide-react";
-import { useOptimistic, useState } from "react";
+import { useState } from "react";
 import { ReportLines } from "@/features/accounts/reports";
 import { claim } from "@/features/customers/actions";
 import { AssignDialog, type Assignee, type Assignment } from "@/features/customers/assign-dialog";
@@ -23,9 +23,8 @@ import { Block, Tabs } from "@/ui/interactive";
 import { Dialog } from "@/ui/overlays";
 import { Button, Chip, EmptyState } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
-import { finish } from "./actions";
 import styles from "./operations.module.css";
-import { TaskForm, TaskRow } from "./tasks";
+import { MyTasks, TaskForm } from "./tasks";
 import { useTab } from "./use-tab";
 import { WorkDrawer } from "./work-drawer";
 
@@ -66,8 +65,6 @@ export function OperationsDesk({ tab: asked, tasks, reports, targets, templates,
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [assignment, setAssignment] = useState<Assignment | null>(null);
-  const [gone, hide] = useOptimistic<string[], string>([], (ids, id) => [...ids, id]);
-  const left = tasks.map((t) => (gone.includes(t.id) ? { ...t, doneAt: new Date() } : t));
   const today = cairoDay();
   const groups = (
     [
@@ -77,7 +74,7 @@ export function OperationsDesk({ tab: asked, tasks, reports, targets, templates,
       ["من غير موعد", (t) => t.dueOn === null],
     ] as [string, (t: MyTask) => boolean][]
   )
-    .map(([title, belongs]) => ({ title, items: left.filter(belongs) }))
+    .map(([title, belongs]) => ({ title, items: tasks.filter(belongs) }))
     .filter((g) => g.items.length);
   const rows = tab === "tasks" || tab === "reports" ? [] : lists[tab];
   const size = (t: Tab) => (t === "tasks" ? tasks : t === "reports" ? reports : lists[t]).length;
@@ -105,31 +102,14 @@ export function OperationsDesk({ tab: asked, tasks, reports, targets, templates,
               <h2>
                 {g.title} <small className="num">{g.items.length}</small>
               </h2>
-              <ul className={`ticks ${styles.tasks}`}>
-                {g.items.map((t) => (
-                  <TaskRow
-                    key={t.id}
-                    customerId={t.customer.id}
-                    task={t}
-                    about={
-                      <button type="button" className="link" onClick={() => setOpen(t.customer.id)}>
-                        {t.customer.name}
-                      </button>
-                    }
-                    editable
-                    busy={busy}
-                    onToggle={() =>
-                      run(
-                        () => {
-                          hide(t.id);
-                          return finish({ customerId: t.customer.id, id: t.id, done: true });
-                        },
-                        () => toast(`خلصت: ${t.title}`),
-                      )
-                    }
-                  />
-                ))}
-              </ul>
+              <MyTasks
+                tasks={g.items}
+                about={(t) => (
+                  <button type="button" className="link" onClick={() => setOpen(t.customer.id)}>
+                    {t.customer.name}
+                  </button>
+                )}
+              />
             </section>
           ))}
         </Block>

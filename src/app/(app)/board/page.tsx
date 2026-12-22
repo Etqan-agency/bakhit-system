@@ -2,14 +2,12 @@ import { History, PackageCheck, ShoppingBag, Wrench } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { BoardNotes } from "@/features/customers/board-notes";
-import { Notices } from "@/features/operations/notices";
+import { NeedList } from "@/features/needs/needs";
 import { formatWeekday, greeting, timeAgo } from "@/lib/dates";
 import { describeEvent } from "@/lib/events";
 import { STAGE, type Stage } from "@/lib/labels";
 import { requireUser } from "@/server/auth/session";
-import { notesFor } from "@/server/domain/customer-file";
-import { unreadNotices } from "@/server/domain/notices";
+import { deskOf } from "@/server/desk";
 import { overview } from "@/server/domain/overview";
 import { Block, Page } from "@/ui/interactive";
 import { Metric } from "@/ui/metric";
@@ -19,11 +17,7 @@ export const metadata: Metadata = { title: "لوحتي" };
 
 export default async function BoardPage() {
   const user = await requireUser();
-  const [{ byStage, latest }, notes, notices] = await Promise.all([
-    overview(user),
-    notesFor(user),
-    unreadNotices(user),
-  ]);
+  const [{ byStage, latest }, { needs }] = await Promise.all([overview(user), deskOf(user)]);
   const count = (...stages: Stage[]) => stages.reduce((sum, s) => sum + (byStage[s] ?? 0), 0);
   const total = count("sales", "onboarding", "operations", "subscription", "one_time", "done");
   return (
@@ -54,14 +48,12 @@ export default async function BoardPage() {
           </div>
         </div>
       </Block>
-      {notes.length > 0 && (
+      {needs.length > 0 && (
         <Block className="card pad stack">
-          <BoardNotes notes={notes} />
-        </Block>
-      )}
-      {notices.length > 0 && (
-        <Block className="card pad stack">
-          <Notices notices={notices} />
+          <h2>
+            يحتاجك <small className="num">{needs.length}</small>
+          </h2>
+          <NeedList needs={needs} />
         </Block>
       )}
       <div className="g3 metrics">

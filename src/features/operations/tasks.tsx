@@ -1,12 +1,13 @@
 "use client";
 import { CalendarClock, Check, CircleCheckBig, ListPlus, Plus, Trash2, Undo2 } from "lucide-react";
+import Link from "next/link";
 import { type ReactNode, useOptimistic, useState } from "react";
 import { cairoDay, formatDay } from "@/lib/dates";
 import { daysBetween } from "@/lib/journey";
 import { WORKING } from "@/lib/labels";
 import { tasks as countTasks, days } from "@/lib/plural";
 import type { CustomerFile } from "@/server/domain/customer-file";
-import type { CustomerTasks, TaskTarget } from "@/server/domain/operations";
+import type { CustomerTasks, MyTask, TaskTarget } from "@/server/domain/operations";
 import { Menu } from "@/ui/menu";
 import { Dialog } from "@/ui/overlays";
 import { Button, Chip, EmptyState, Field, Input, Select } from "@/ui/primitives";
@@ -193,6 +194,41 @@ export function TaskForm({ id, targets, templates, onAdded, children }: FormProp
       </Field>
       {children?.(busy)}
     </form>
+  );
+}
+
+/** Somebody's own work across customers. A tick shows at once; the row leaves when the server has it. */
+export function MyTasks({ tasks, about }: { tasks: MyTask[]; about?: (task: MyTask) => ReactNode }) {
+  const { run, busy, toast } = useRun();
+  const [gone, hide] = useOptimistic(NONE, (ids, id: string) => [...ids, id]);
+  return (
+    <ul className={`ticks ${styles.tasks}`}>
+      {tasks.map((t) => (
+        <TaskRow
+          key={t.id}
+          customerId={t.customer.id}
+          task={gone.includes(t.id) ? { ...t, doneAt: new Date() } : t}
+          about={
+            about?.(t) ?? (
+              <Link className="link" href={`/customers/${t.customer.id}?tab=tasks`}>
+                {t.customer.name}
+              </Link>
+            )
+          }
+          editable
+          busy={busy}
+          onToggle={() =>
+            run(
+              () => {
+                hide(t.id);
+                return finish({ customerId: t.customer.id, id: t.id, done: true });
+              },
+              () => toast(`خلصت: ${t.title}`),
+            )
+          }
+        />
+      ))}
+    </ul>
   );
 }
 

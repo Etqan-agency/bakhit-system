@@ -1,15 +1,12 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ACTIVITY, SLOT, SOURCE } from "@/lib/labels";
 import { toE164 } from "@/lib/phone";
 import { action } from "@/server/action";
 import { change, refresh } from "@/server/change";
 import {
-  addNote,
   customerFile,
   customerStory,
-  finishNote,
   logUpdate,
   removeBranch,
   removeContact,
@@ -100,18 +97,6 @@ export const putBranch = change(
 );
 export const dropBranch = change(z.object({ customerId, id: z.uuid() }), removeBranch);
 export const setService = change(z.object({ customerId, serviceId: z.uuid(), on: z.boolean() }), toggleService);
-export const note = change(
-  z.object({
-    customerId,
-    toUserId: z.uuid("اختار المسؤول."),
-    body: z.string().trim().min(2, "اكتب الملاحظة.").max(1000),
-  }),
-  addNote,
-);
-export const doneNote = action(z.uuid(), async (actor, id) => {
-  await finishNote(actor, id);
-  revalidatePath("/board");
-});
 export const keepView = change(
   z.object({ name: z.string().trim().min(1, "اكتب اسم للعرض.").max(40), query: z.string().startsWith("?").max(600) }),
   saveView,

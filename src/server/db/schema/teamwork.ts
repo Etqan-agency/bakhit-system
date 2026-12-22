@@ -1,10 +1,22 @@
-import { sql } from "drizzle-orm";
-import { boolean, index, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type SQL, sql } from "drizzle-orm";
+import {
+  type AnyPgColumn,
+  boolean,
+  index,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { createdAt, id, ts } from "./columns";
 import { customers, files } from "./customers";
 import { noteKind, roomKind } from "./enums";
 import { users } from "./people";
 
+/** Every customer has a room from the moment it exists: a trigger in the migration opens it. */
 export const rooms = pgTable(
   "rooms",
   {
@@ -12,12 +24,18 @@ export const rooms = pgTable(
     kind: roomKind().notNull(),
     name: text(),
     customerId: uuid().references(() => customers.id),
+    /** Both user ids in order, so two people share one private room */
+    directKey: text().unique("rooms_direct_key_unique"),
     createdBy: uuid().references(() => users.id),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("rooms_one_per_customer").on(t.customerId).where(sql`${t.kind} = 'customer'`)],
+  (t) => [
+    uniqueIndex("rooms_one_per_customer").on(t.customerId).where(sql`${t.kind} = 'customer'`),
+    uniqueIndex("rooms_one_for_announcements").on(t.kind).where(sql`${t.kind} = 'announcements'`),
+  ],
 );
 
+/** In a customer's room these follow `customer_owners` through a trigger. Never write them for one by hand. */
 export const roomMembers = pgTable(
   "room_members",
   {
@@ -44,11 +62,17 @@ export const messages = pgTable(
     authorId: uuid()
       .notNull()
       .references(() => users.id),
-    replyToId: uuid(),
+    /** Only announcements have replies */
+    replyToId: uuid().references((): AnyPgColumn => messages.id, { onDelete: "cascade" }),
+    /** Empty when the message is only a file */
     body: text().notNull(),
+    bodySearch: text().generatedAlwaysAs((): SQL => sql`ar_normalize(${messages.body})`),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.roomId, t.createdAt.desc())],
+  (t) => [
+    index().on(t.roomId, t.createdAt.desc()),
+    index("messages_body_trgm").using("gin", t.bodySearch.op("gin_trgm_ops")),
+  ],
 );
 
 export const messageFiles = pgTable(
@@ -124,6 +148,8 @@ export const reminders = pgTable(
       .references(() => customers.id),
     note: text(),
     remindAt: timestamp({ withTimezone: true }).notNull(),
+    /** When the bell rang for it */
+    firedAt: ts(),
     doneAt: ts(),
     createdAt: createdAt(),
   },
@@ -136,7 +162,7 @@ export const snoozes = pgTable(
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    /** Stable key of a board item, e.g. `unowned:operations:<customerId>` */
+    /** Stable key of what was put off: `notice:<id>`, `note:<id>`, `reminder:<id>` or `announcement:<id>` */
     itemKey: text().notNull(),
     until: timestamp({ withTimezone: true }).notNull(),
   },

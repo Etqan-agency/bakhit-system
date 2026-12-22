@@ -61,8 +61,7 @@ test("from the queue, through tasks and two issues, and back when one returns", 
 
   // BR-13: operations hears about it, and sends one back.
   await page.goto("/board");
-  const news = page.locator(".stat-row", { hasText: "حل «مشكلة تانية»" });
-  await news.getByRole("link", { name }).click();
+  await page.getByRole("link", { name: /حل «مشكلة تانية»/ }).click();
   await page.locator(".stat-row", { hasText: "مشكلة تانية" }).getByRole("button", { name: "رجعت تاني" }).click();
   await expect(toast(page)).toContainText("اتفتحت تاني");
   await expert.goto("/pipeline/issues?tab=mine");

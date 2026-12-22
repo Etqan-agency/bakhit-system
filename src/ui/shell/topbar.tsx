@@ -1,17 +1,24 @@
 "use client";
-import { ChevronDown, LogOut, Search } from "lucide-react";
+import { Check, ChevronDown, LogOut, Plus, Search } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { Popover } from "radix-ui";
 import { useState } from "react";
 import { authClient } from "@/features/auth/client";
+import { presence as savePresence } from "@/features/needs/actions";
+import { Bell } from "@/features/needs/bell";
+import { Quick, useQuick } from "@/features/needs/quick";
 import { LEVEL } from "@/lib/labels";
 import type { NavPage } from "@/lib/nav";
+import { PRESENCE, type Presence } from "@/lib/needs";
 import type { Actor } from "@/lib/policy";
+import type { Desk } from "@/server/desk";
 import { Keys } from "../interactive";
 import { type TextSize, usePreferences } from "../preferences";
-import { Avatar } from "../primitives";
+import { Face, PresenceDot } from "../presence";
+import { useRun } from "../use-run";
 import { Palette, usePalette } from "./palette";
+import styles from "./topbar.module.css";
 
 const SIZES = [
   ["small", "صغير"],
@@ -19,7 +26,10 @@ const SIZES = [
   ["large", "كبير"],
 ] as const satisfies readonly (readonly [TextSize, string])[];
 
-export function Topbar({ user, pages }: { user: Actor; pages: (NavPage & { section: string })[] }) {
+type Props = { user: Actor; desk: Desk; pages: (NavPage & { section: string })[] };
+export function Topbar({ user, desk, pages }: Props) {
+  const quick = useQuick();
+  const { run } = useRun();
   const palette = usePalette();
   const router = useRouter();
   const { size, setSize } = usePreferences();
@@ -44,10 +54,20 @@ export function Topbar({ user, pages }: { user: Actor; pages: (NavPage & { secti
           <span>بحث</span>
           <kbd dir="ltr">Ctrl K</kbd>
         </button>
+        <button
+          type="button"
+          className={`btn icon ${styles.tool}`}
+          onClick={() => quick.setOpen(true)}
+          aria-label="تسجيل سريع"
+          title="تسجيل سريع (N)"
+        >
+          <Plus size={17} />
+        </button>
+        <Bell {...desk} />
         <Popover.Root open={menu} onOpenChange={setMenu}>
           <div style={{ position: "relative" }}>
             <Popover.Trigger className="profile" aria-label="قائمة الحساب">
-              <Avatar name={user.name} />
+              <Face name={user.name} presence={desk.presence} />
               <span>{user.name}</span>
               <ChevronDown size={16} />
             </Popover.Trigger>
@@ -68,6 +88,24 @@ export function Topbar({ user, pages }: { user: Actor; pages: (NavPage & { secti
                         <small>{LEVEL[user.level]}</small>
                       </span>
                     </div>
+                    <hr />
+                    <div role="radiogroup" aria-label="حالتي">
+                      {(Object.entries(PRESENCE) as [Presence, string][]).map(([key, label]) => (
+                        // biome-ignore lint/a11y/useSemanticElements: a menu line, styled like the others
+                        <button
+                          key={key}
+                          type="button"
+                          role="radio"
+                          aria-checked={desk.presence === key}
+                          onClick={() => run(() => savePresence(key))}
+                        >
+                          <PresenceDot presence={key} />
+                          {label}
+                          {desk.presence === key && <Check size={15} style={{ marginInlineStart: "auto" }} />}
+                        </button>
+                      ))}
+                    </div>
+                    <hr />
                     <div className="setting">
                       <span>حجم الخط</span>
                       <Keys label="حجم الخط" value={size} onChange={setSize} options={SIZES} />
@@ -85,6 +123,7 @@ export function Topbar({ user, pages }: { user: Actor; pages: (NavPage & { secti
         </Popover.Root>
       </motion.div>
       <Palette {...palette} pages={pages} />
+      <Quick {...quick} />
     </>
   );
 }

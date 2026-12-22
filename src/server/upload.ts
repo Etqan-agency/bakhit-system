@@ -20,16 +20,16 @@ export function fieldsOf<S extends z.ZodType>(form: FormData, key: string, schem
   return fields.data;
 }
 
-/** The same guard for every upload about a customer: signed in, a real id, and refused by size before reading it. */
+/** The same guard for every upload, for a customer or in a conversation: signed in, a real id, and refused by size before reading it. */
 export async function acceptUpload(
   request: Request,
   params: Promise<{ id: string }>,
-  run: (actor: Actor, customerId: string, upload: Upload, form: FormData) => Promise<void>,
+  run: (actor: Actor, id: string, upload: Upload, form: FormData) => Promise<void>,
 ) {
   const user = await currentUser();
   if (user?.status !== "active") return refuse("سجّل دخولك الأول.", 401);
   const id = z.uuid().safeParse((await params).id);
-  if (!id.success) return refuse("العميل ده مش موجود.", 404);
+  if (!id.success) return refuse("المكان ده مش موجود.", 404);
   // The form around the file adds a little.
   const length = Number(request.headers.get("content-length"));
   if (!length || length > MAX_FILE_BYTES + 20_000) return refuse("أقصى حجم للملف 20 ميجا.", 413);

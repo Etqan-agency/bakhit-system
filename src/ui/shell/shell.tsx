@@ -5,8 +5,10 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { visibleNav } from "@/lib/nav";
 import type { Actor } from "@/lib/policy";
+import type { Desk } from "@/server/desk";
 import { Logo } from "../brand";
 import { useSize, useViewport } from "../hooks";
+import { Live } from "../live";
 import { prefersStill, spring, still } from "../motion";
 import { panelPath, railGeometry } from "./geometry";
 import { Rail } from "./rail";
@@ -17,7 +19,7 @@ const PANEL_TOP = 14;
 // Only used for the first paint, before the real window is measured.
 const ASSUMED = { w: 1440, h: 900, phone: false };
 
-export function Shell({ user, children }: { user: Actor; children: ReactNode }) {
+export function Shell({ user, desk, children }: { user: Actor; desk: Desk; children: ReactNode }) {
   const pathname = usePathname();
   const measured = useViewport();
   const view = measured ?? ASSUMED;
@@ -125,7 +127,12 @@ export function Shell({ user, children }: { user: Actor; children: ReactNode }) 
           </div>
         </div>
       </motion.main>
-      <Topbar user={user} pages={sections.flatMap((s) => s.pages.map((p) => ({ ...p, section: s.label })))} />
+      <Live at={desk.at} />
+      <Topbar
+        user={user}
+        desk={desk}
+        pages={sections.flatMap((s) => s.pages.map((p) => ({ ...p, section: s.label })))}
+      />
       {measured && <Rail geometry={rail} at={at} swell={swell} sections={sections} active={section?.id} />}
     </>
   );

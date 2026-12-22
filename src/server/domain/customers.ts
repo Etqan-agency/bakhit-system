@@ -31,6 +31,7 @@ import {
   deals,
   departments,
   issues,
+  notifications,
   onboardings,
   services,
   subscriptions,
@@ -111,6 +112,24 @@ async function customerRef(conn: Db, { id, stage }: Subject, owners: Owner[]): P
     departmentIds: [...owners.map((o) => o.departmentId), ...working.map((d) => d.id)].filter((d) => d !== null),
     vacant: needed.filter((slot) => !owners.some((o) => o.slot === slot)),
   };
+}
+
+/** Active colleagues who may do this with one customer */
+export async function whoMay(conn: Db, customerId: string, action: "customer.read" | "customer.update") {
+  // One after the other: this also runs inside transactions, which have a single connection.
+  const [customer] = await conn.select().from(customers).where(eq(customers.id, customerId));
+  if (!customer) return [];
+  const owners = await conn
+    .select({ id: users.id, slot: customerOwners.slot, departmentId: users.departmentId })
+    .from(customerOwners)
+    .innerJoin(users, eq(users.id, customerOwners.userId))
+    .where(eq(customerOwners.customerId, customerId));
+  const people = await conn.select().from(users).where(eq(users.status, "active")).orderBy(asc(users.name));
+  const functions = await conn.select().from(userFunctions);
+  const ref = await customerRef(conn, customer, owners);
+  return people.filter((p) =>
+    can({ ...p, functions: functions.filter((f) => f.userId === p.id).map((f) => f.function) }, action, ref),
+  );
 }
 
 /** Runs a change on one customer: locks it, checks the permission, and keeps change and history together. */
@@ -399,6 +418,33 @@ export async function summariseCustomers(actor: Actor, query: CustomerQuery) {
   };
 }
 
+/** Every morning: whoever has quiet deals (BR-14) hears how many, once a day. */
+export async function remindQuietDeals(today = cairoDay()) {
+  const quiet = await db
+    .select({ userId: customerOwners.userId, count: count() })
+    .from(customers)
+    .innerJoinLateral(deal, sql`true`)
+    .innerJoin(customerOwners, and(eq(customerOwners.customerId, customers.id), eq(customerOwners.slot, "sales")))
+    .where(and(eq(customers.stage, "sales"), quick.due()))
+    .groupBy(customerOwners.userId);
+  let sent = 0;
+  await db.transaction(async (tx) => {
+    for (const { userId, count } of quiet) {
+      const mine = and(eq(notifications.userId, userId), eq(notifications.type, "deals.quiet"));
+      const told = await tx.$count(notifications, and(mine, sql`${notifications.data} ->> 'day' = ${today}`));
+      if (told) continue;
+      // Yesterday's number is no longer true.
+      await tx
+        .update(notifications)
+        .set({ readAt: new Date() })
+        .where(and(mine, isNull(notifications.readAt)));
+      await notify(tx, null, [userId], { type: "deals.quiet", customerId: null, data: { day: today, count } });
+      sent++;
+    }
+  });
+  return { sent };
+}
+
 /** For Ctrl+K */
 export async function searchCustomers(actor: Actor, text: string) {
   const condition = matches(text);
@@ -497,6 +543,7 @@ async function handOver(tx: Tx, actor: Actor, customerId: string, slot: Slot, us
 /** BR-10: a decision by a manager. Without a slot it fills whichever one the current stage needs. All or nothing. */
 export async function assignCustomers(actor: Actor, input: { customerIds: string[]; userId: string; slot?: Slot }) {
   await db.transaction(async (all) => {
+    const handed: string[] = [];
     // A fixed order, so two managers assigning overlapping lists cannot deadlock.
     for (const customerId of [...new Set(input.customerIds)].sort()) {
       const assign = async (tx: Tx, customer: typeof customers.$inferSelect) => {
@@ -517,9 +564,18 @@ export async function assignCustomers(actor: Actor, input: { customerIds: string
         await handOver(tx, actor, customerId, slot, person.id);
         const data = { slot, userId: person.id, name: person.name };
         await recordEvent(tx, { type: "customer.assigned", actorId: actor.id, customerId, data });
+        // A specialist hears about the issues instead.
+        if (slot !== "technical") handed.push(customerId);
       };
       await changeCustomer(actor, customerId, "customer.assign", assign, all);
     }
+    const [first] = handed;
+    if (!first) return;
+    await notify(all, actor, [input.userId], {
+      type: "customer.assigned",
+      customerId: handed.length === 1 ? first : null,
+      data: { by: actor.name, count: handed.length },
+    });
   });
 }
 

@@ -17,6 +17,7 @@ import {
   Gaps,
   Notes,
   Owners,
+  Reminders,
   Services,
 } from "@/features/customers/file";
 import { Issues } from "@/features/operations/issues";
@@ -104,7 +105,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           </p>
         </div>
         <div className="tools">
-          <FileTools file={file} />
+          <FileTools file={file} me={user.id} />
         </div>
       </Block>
       <div className="split">
@@ -233,9 +234,14 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           <Block className="card pad">
             <Services file={file} />
           </Block>
-          {(file.abilities.assign || file.notes.length > 0) && (
+          {file.reminders.length > 0 && (
             <Block className="card pad stack">
-              <Notes file={file} />
+              <Reminders file={file} />
+            </Block>
+          )}
+          {file.notes.length > 0 && (
+            <Block className="card pad stack">
+              <Notes notes={file.notes} />
             </Block>
           )}
         </div>

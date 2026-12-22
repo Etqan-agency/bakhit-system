@@ -16,4 +16,6 @@ export const issues = (n: number) => counted(n, ["مشكلة واحدة", "مش�
 export const payments = (n: number) => counted(n, ["دفعة واحدة", "دفعتين", "دفعات", "دفعة"]);
 export const branches = (n: number) => counted(n, ["فرع واحد", "فرعين", "فروع", "فرع"]);
 export const customers = (n: number) => counted(n, ["عميل واحد", "عميلين", "عملاء", "عميل"]);
+export const rooms = (n: number) => counted(n, ["محادثة واحدة", "محادثتين", "محادثات", "محادثة"]);
+export const people = (n: number) => counted(n, ["واحد", "اتنين", "أفراد", "فرد"]);
 export const deals = (n: number) => counted(n, ["صفقة واحدة", "صفقتين", "صفقات", "صفقة"]);

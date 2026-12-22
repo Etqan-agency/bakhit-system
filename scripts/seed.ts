@@ -3,10 +3,11 @@
  * `pnpm db:seed` fills an empty database, `pnpm db:seed --reset` wipes it first.
  */
 import { hashPassword } from "better-auth/crypto";
-import { count, eq, sql } from "drizzle-orm";
+import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { cairoDay, monthOf } from "../src/lib/dates";
 import type { EventData, EventType } from "../src/lib/events";
 import type { JobFunction, Level, Stage } from "../src/lib/labels";
+import type { NoticeData } from "../src/lib/notices";
 import { toE164 } from "../src/lib/phone";
 import { db, pool } from "../src/server/db";
 import * as t from "../src/server/db/schema";
@@ -541,6 +542,145 @@ for (const [i, { id, customerId }] of reports.entries()) {
       ...(status === "sent" && { sentAt: ago(1) }),
     })
     .where(eq(t.monthlyReports.id, id));
+}
+
+await talk();
+
+/** Rooms of customers opened by themselves, in a trigger. This fills a few, plus what waits in the bell. */
+async function talk() {
+  const team = await db.query.users.findMany();
+  const who = (key: string) => {
+    const user = team.find((u) => u.email === `${key}@${env.COMPANY_EMAIL_DOMAIN}`);
+    if (!user) throw new Error(`No seat called ${key}`);
+    return user;
+  };
+  const minutes = (n: number) => new Date(now - n * 60_000);
+  const say = async (roomId: string, author: string, body: string, minutesAgo: number, call?: string) => {
+    const authorId = who(author).id;
+    const [message] = await db
+      .insert(t.messages)
+      .values({ roomId, authorId, body, createdAt: minutes(minutesAgo) })
+      .returning();
+    if (call && message) {
+      await db.insert(t.messageMentions).values({ messageId: message.id, userId: who(call).id });
+      await db.insert(t.notifications).values({
+        userId: who(call).id,
+        type: "chat.mention",
+        data: { by: who(author).name, roomId, text: body } satisfies NoticeData["chat.mention"],
+        createdAt: minutes(minutesAgo),
+      });
+    }
+    return message?.id as string;
+  };
+  const room = async (values: typeof t.rooms.$inferInsert, members: string[]) => {
+    const [made] = await db.insert(t.rooms).values(values).returning();
+    if (!made) throw new Error("Insert returned nothing.");
+    await db
+      .insert(t.roomMembers)
+      .values(members.map((m) => ({ roomId: made.id, userId: who(m).id, lastReadAt: minutes(180) })));
+    return made.id;
+  };
+
+  // The migration opened it. Wiping the database took it away.
+  await db.insert(t.rooms).values({ kind: "announcements" }).onConflictDoNothing();
+  const news = (await db.query.rooms.findFirst({ where: eq(t.rooms.kind, "announcements") }))?.id as string;
+  const holiday = await say(
+    news,
+    "gm",
+    "إجازة رأس السنة يوم الخميس. اللي عنده تجديد أو تسليم في اليوم ده يخلّصه قبلها.",
+    26 * 60,
+  );
+  await db
+    .insert(t.announcementAcks)
+    .values(
+      ["sales.manager", "accounts", "operations.manager"].map((k) => ({ messageId: holiday, userId: who(k).id })),
+    );
+
+  // Customers that both the account manager and the operations employee of the demo work on.
+  const shared = await db
+    .select({ id: t.customers.id, name: t.customers.name })
+    .from(t.customers)
+    .innerJoin(t.rooms, eq(t.rooms.customerId, t.customers.id))
+    .where(
+      and(
+        ...["accounts", "operations"].map((k) =>
+          inArray(
+            t.customers.id,
+            db
+              .select({ id: t.customerOwners.customerId })
+              .from(t.customerOwners)
+              .where(eq(t.customerOwners.userId, who(k).id)),
+          ),
+        ),
+      ),
+    )
+    .orderBy(t.customers.name);
+  const [first, second] = shared;
+  if (!first || !second) throw new Error("The demo needs two customers shared by accounts and operations.");
+  const roomOf = async (customerId: string) => {
+    const [found] = await db.select().from(t.rooms).where(eq(t.rooms.customerId, customerId));
+    if (!found) throw new Error("The customer has no room.");
+    await db
+      .update(t.roomMembers)
+      .set({ lastReadAt: minutes(100) })
+      .where(eq(t.roomMembers.roomId, found.id));
+    return found.id;
+  };
+  const one = await roomOf(first.id);
+  await say(one, "accounts", "العميل بعت صور الفرع الجديد وعايزها تنزل قبل الجمعة.", 2 * 24 * 60);
+  await say(one, "operations", "وصلت. هرفعها النهارده وأقولك.", 2 * 24 * 60 - 12);
+  await say(one, "operations", "اتنشرت كلها، ناقص بس صورة الواجهة.", 95);
+  await say(
+    one,
+    "accounts",
+    `@${who("operations").name} تمام، كلّمته وهيبعت صورة الواجهة بكرة الصبح.`,
+    40,
+    "operations",
+  );
+  const two = await roomOf(second.id);
+  await say(two, "operations", "التقييمات زادت 14 تقييم الشهر ده. ممكن نذكرها في التقرير.", 70);
+
+  const managers = await room({ kind: "group", name: "مديرين الأقسام", createdBy: who("gm").id }, [
+    "gm",
+    "sales.manager",
+    "relationship.manager",
+    "operations.manager",
+  ]);
+  await say(managers, "gm", "محتاج من كل قسم أهم 3 حاجات واقفة قبل اجتماع الأحد.", 150);
+  await say(managers, "operations.manager", "هبعتهم النهارده بالليل.", 120);
+  const pair = [who("accounts").id, who("operations").id].sort().join(":");
+  const direct = await room({ kind: "direct", directKey: pair, createdBy: who("accounts").id }, [
+    "accounts",
+    "operations",
+  ]);
+  await say(direct, "accounts", "فاضية عشر دقايق نراجع تقارير الشهر سوا؟", 25);
+
+  await db.insert(t.employeeNotes).values([
+    {
+      customerId: second.id,
+      fromUserId: who("relationship.manager").id,
+      toUserId: who("accounts").id,
+      kind: "question",
+      body: "العميل راضي عن الشغل؟ التجديد قرّب.",
+      createdAt: minutes(55),
+    },
+    {
+      customerId: first.id,
+      fromUserId: who("operations.manager").id,
+      toUserId: who("operations").id,
+      kind: "task",
+      body: "راجعي مواعيد العمل على الملف، فيه تقييم بيقول إنها غلط.",
+      createdAt: minutes(85),
+    },
+  ]);
+  await db.insert(t.reminders).values([
+    { userId: who("accounts").id, customerId: first.id, note: "أتأكد إن صورة الواجهة وصلت", remindAt: minutes(15) },
+    { userId: who("accounts").id, customerId: second.id, note: "أفتح معاه موضوع التجديد", remindAt: ago(-3) },
+  ]);
+  await db
+    .update(t.users)
+    .set({ presence: "busy" })
+    .where(eq(t.users.id, who("operations.manager").id));
 }
 
 console.log(`Seeded ${BUSINESSES.length} customers. Password for every account: ${PASSWORD}\n`);

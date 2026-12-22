@@ -104,11 +104,15 @@ test("from the first call to a complete file", async ({ page, browser }) => {
   await signIn(manager, "gm@abdallah-bakhit.com");
   await expect(manager).toHaveURL(/\/board$/);
   await manager.goto(address);
+  await manager.getByRole("button", { name: "ملاحظة لموظف" }).click();
   await manager.getByLabel("الملاحظة").fill("ابعتلها العرض النهارده");
-  await manager.getByRole("button", { name: "ابعت" }).click();
+  await manager.getByRole("button", { name: "ابعت", exact: true }).click();
   await expect(manager.getByRole("status")).toContainText("وصلت للوحته");
   await page.goto("/board");
   await expect(page.getByText("ابعتلها العرض النهارده")).toBeVisible();
-  await page.getByRole("button", { name: "تم", exact: true }).click();
+  await page
+    .locator("[data-important]", { hasText: "ابعتلها العرض النهارده" })
+    .getByRole("button", { name: "تم", exact: true })
+    .click();
   await expect(page.getByText("ابعتلها العرض النهارده")).toHaveCount(0);
 });

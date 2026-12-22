@@ -16,6 +16,17 @@ export function addDays(day: string, days: number): string {
   return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
+const cairoHour = (at: Date) =>
+  Number(at.toLocaleString("en-US", { timeZone: TIME_ZONE, hour: "numeric", hourCycle: "h23" }));
+/** Nine in the morning in Cairo on that day. Cairo is 2 hours ahead of UTC in winter and 3 in summer. */
+export function morningOf(day: string): Date {
+  const winter = new Date(`${day}T07:00:00Z`);
+  return cairoHour(winter) === 9 ? winter : new Date(`${day}T06:00:00Z`);
+}
+/** "3:05 م" */
+export const formatTime = (at: Date): string =>
+  at.toLocaleTimeString(LOCALE, { timeZone: TIME_ZONE, hour: "numeric", minute: "2-digit" });
+
 /** Of two YYYY-MM-DD days. They sort like the calendar. */
 export const laterDay = (a: string, b: string) => [a, b].sort()[1] as string;
 export const earlierDay = (a: string, b: string) => [a, b].sort()[0] as string;
@@ -38,7 +49,7 @@ export const formatWeekday = (at: Date): string =>
   at.toLocaleDateString(LOCALE, { timeZone: TIME_ZONE, weekday: "long", day: "numeric", month: "long" });
 
 export function greeting(at: Date = new Date()): string {
-  const hour = Number(at.toLocaleString("en-US", { timeZone: TIME_ZONE, hour: "numeric", hourCycle: "h23" }));
+  const hour = cairoHour(at);
   return hour >= 4 && hour < 12 ? "صباح الخير" : "مساء الخير";
 }
 
