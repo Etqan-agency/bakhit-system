@@ -3,7 +3,7 @@ import { z } from "zod";
 import { NewCustomer } from "@/features/customers/new-customer";
 import { SalesBoard } from "@/features/pipeline/sales-board";
 import { can } from "@/lib/policy";
-import { requireUser } from "@/server/auth/session";
+import { requirePage } from "@/server/auth/session";
 import { listAssignees, listServices } from "@/server/domain/customers";
 import { dealChoices, salesBoard, salesOwners } from "@/server/domain/sales";
 import { Page, PageHead } from "@/ui/interactive";
@@ -11,7 +11,7 @@ import { Page, PageHead } from "@/ui/interactive";
 export const metadata: Metadata = { title: "المبيعات" };
 
 export default async function SalesPage({ searchParams }: PageProps<"/pipeline/sales">) {
-  const user = await requireUser();
+  const user = await requirePage("/pipeline/sales");
   const search = await searchParams;
   const owner = z.uuid().optional().catch(undefined).parse(search.owner);
   const all = search.closed === "all";

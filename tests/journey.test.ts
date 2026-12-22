@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { fileGaps, journey, nextStep, type Situation } from "@/lib/journey";
+import { fileGaps, isExpired, journey, nextStep, type Situation } from "@/lib/journey";
 import { days } from "@/lib/plural";
 
 const now = new Date("2026-12-22T10:00:00Z");
@@ -9,6 +9,8 @@ const base: Situation = {
   deal: { column: "follow_up", lastContactAt: now, needsFollowUp: false },
   onboarding: null,
   tasks: { open: 0, late: 0 },
+  issues: { open: 0, unclaimed: 0 },
+  expired: false,
   endsOn: null,
 };
 const say = (over: Partial<Situation>) => nextStep({ ...base, ...over }, now);
@@ -34,6 +36,25 @@ describe("the next step", () => {
   test("nobody responsible comes first", () => {
     expect(say({ hasResponsible: false })).toContain("مندوب");
     expect(say({ stage: "operations", hasResponsible: false, tasks: { open: 3, late: 3 } })).toContain("مسؤول تشغيل");
+  });
+  test("operations: the renewal, then what is late, then the specialist, then the rest", () => {
+    const at = (over: Partial<Situation>) => say({ stage: "operations", ...over });
+    const issues = { open: 2, unclaimed: 1 };
+    expect(at({ expired: true, tasks: { open: 1, late: 1 } })).toContain("يتجدد");
+    expect(at({ tasks: { open: 1, late: 1 }, issues })).toContain("متأخرة");
+    expect(at({ tasks: { open: 1, late: 0 }, issues })).toContain("محتاجة أخصائي");
+    expect(at({ tasks: { open: 1, late: 0 }, issues: { open: 2, unclaimed: 0 } })).toContain("مشكلتين");
+    expect(at({ tasks: { open: 1, late: 0 } })).toContain("فاضل مهمة واحدة");
+    expect(say({ stage: "one_time" })).toContain("اقفلها");
+  });
+  test("BR-09: a subscription covers its last day, and a renewal lifts the block", () => {
+    const term = (endsOn: string | null, renewal = "none") => isExpired({ endsOn, renewal }, now);
+    expect([term("2026-12-22"), term("2026-12-21"), term("2026-12-21", "renewed"), term(null)]).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ]);
   });
   test("subscriptions count calendar days", () => {
     const at = (endsOn: string) => say({ stage: "subscription", endsOn });

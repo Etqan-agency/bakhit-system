@@ -140,6 +140,8 @@ type Scenario = {
   deal: "new" | "follow_up" | "lost" | "won";
   wonAgo?: [number, number];
   onboarding?: "awaiting_pickup" | "in_progress" | "awaiting_customer";
+  /** a month that ended without a renewal, and nobody in operations */
+  expired?: boolean;
 };
 const repeat = (n: number, s: Scenario) => Array.from({ length: n }, () => s);
 const SCENARIOS: Scenario[] = [
@@ -150,7 +152,8 @@ const SCENARIOS: Scenario[] = [
   ...repeat(3, { stage: "onboarding", deal: "won", wonAgo: [2, 8], onboarding: "in_progress" }),
   ...repeat(3, { stage: "onboarding", deal: "won", wonAgo: [6, 12], onboarding: "awaiting_customer" }),
   ...repeat(8, { stage: "operations", deal: "won", wonAgo: [6, 24] }),
-  ...repeat(11, { stage: "subscription", deal: "won", wonAgo: [30, 200] }),
+  ...repeat(10, { stage: "subscription", deal: "won", wonAgo: [30, 200] }),
+  { stage: "subscription", deal: "won", wonAgo: [50, 58], expired: true },
   ...repeat(3, { stage: "one_time", deal: "won", wonAgo: [5, 20] }),
   ...repeat(3, { stage: "done", deal: "won", wonAgo: [40, 120] }),
 ];
@@ -293,9 +296,11 @@ await db.transaction(async (tx) => {
     // Long enough that most subscriptions are still running, with a few already past their end.
     const plan = oneTime
       ? plans[4]
-      : wonAgo !== null && wonAgo > 60
-        ? pick(plans.slice(2, 4))
-        : pick(plans.slice(0, 4));
+      : scenario.expired
+        ? plans[0]
+        : wonAgo !== null && wonAgo > 60
+          ? pick(plans.slice(2, 4))
+          : pick(plans.slice(0, 4));
     if (!plan) throw new Error("No plan.");
     const value = plan.price * places.length * 100;
     const wonAt = wonAgo === null ? null : new Date(Math.max(ago(wonAgo).getTime(), later(2).getTime()));
@@ -418,7 +423,7 @@ await db.transaction(async (tx) => {
     }
 
     // Every fourth customer in operations is still waiting for someone to take it.
-    if (scenario.stage === "operations" && i % 4 === 0) continue;
+    if (scenario.expired || (scenario.stage === "operations" && i % 4 === 0)) continue;
     const operator = member(pick(["operations", "technical", "operations.manager"]));
     await own("operations", operator, readyAt);
     const allDone = scenario.stage === "done";
@@ -452,6 +457,22 @@ await db.transaction(async (tx) => {
         createdAt: ago(between(0, 2)),
       });
       if (claimed) await own("technical", technician, ago(0));
+    }
+    if (i % 5 === 1) {
+      const technician = member("technical");
+      const title = "طلب توثيق اترفض";
+      const solvedAt = ago(between(0, 3));
+      await tx.insert(t.issues).values({
+        customerId,
+        type: "verification",
+        title,
+        status: "solved",
+        specialistId: technician.id,
+        raisedBy: operator.id,
+        createdAt: new Date(solvedAt.getTime() - 2 * DAY),
+        solvedAt,
+      });
+      log(customerId, "issue.solved", { title }, technician, solvedAt);
     }
   }
   await tx.insert(t.events).values(story.sort((a, b) => Number(a.at) - Number(b.at)));

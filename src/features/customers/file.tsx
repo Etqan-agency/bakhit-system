@@ -25,11 +25,14 @@ const values = (form: HTMLFormElement) => {
 export const TABS = [
   ["overview", "نظرة عامة"],
   ["onboarding", "التجهيز"],
+  ["tasks", "المهام"],
+  ["issues", "المشكلات"],
   ["branches", "الفروع"],
   ["files", "الملفات"],
   ["story", "القصة الكاملة"],
 ] as const;
 export type FileTab = (typeof TABS)[number][0];
+const STAGED: FileTab[] = ["onboarding", "tasks", "issues"];
 
 export function FileTabs({ id, tab, counts }: { id: string; tab: FileTab; counts: Partial<Record<FileTab, number>> }) {
   const router = useRouter();
@@ -40,8 +43,8 @@ export function FileTabs({ id, tab, counts }: { id: string; tab: FileTab; counts
       onChange={(next) =>
         router.replace(`/customers/${id}${next === "overview" ? "" : `?tab=${next}`}`, { scroll: false })
       }
-      // Onboarding has nothing to show until the deal is won.
-      options={TABS.filter(([key]) => key !== "onboarding" || counts.onboarding !== undefined).map(
+      // A stage the customer has not reached yet has nothing to show.
+      options={TABS.filter(([key]) => !STAGED.includes(key) || counts[key] !== undefined).map(
         ([key, label]) => [key, label, counts[key]] as const,
       )}
     />

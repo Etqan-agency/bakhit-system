@@ -1,9 +1,14 @@
-import { SLOT, type Slot } from "./labels";
+import { formatDay } from "./dates";
+import { ISSUE, type IssueType, SLOT, type Slot } from "./labels";
 import { formatPounds } from "./money";
 
 type Terms = { plan: string; value: number };
+type Task = { title: string; branch: string | null };
+type Issue = { title: string };
 type Requirement = { label: string; branch: string | null };
 const terms = (t: Terms) => `${t.plan} بقيمة ${formatPounds(t.value)} ج.م`;
+const task = (t: Task) => (t.branch ? `${t.title} (${t.branch})` : t.title);
+const due = (day: string | null) => (day ? formatDay(new Date(day)) : "من غير موعد");
 const requirement = (r: Requirement) => (r.branch ? `${r.label} (${r.branch})` : r.label);
 
 /** Every kind of entry in the Full Story and what it carries. Add here first, then record it. */
@@ -14,6 +19,7 @@ export type EventData = {
   "customer.created": { source: string };
   "customer.assigned": { slot: Slot; userId: string; name: string };
   "customer.claimed": { slot: Slot };
+  "customer.released": { slot: Slot; name: string };
   "customer.renamed": { from: string; to: string };
   "contact.added": { name: string };
   "contact.updated": { name: string };
@@ -40,6 +46,17 @@ export type EventData = {
   "requirement.received": Requirement;
   "requirement.reverted": Requirement;
   "requirement.dropped": Requirement;
+  "task.added": Task & { dueOn: string | null };
+  "task.done": Task;
+  "task.undone": Task;
+  "task.moved": Task & { from: string | null; to: string | null };
+  "task.removed": Task;
+  "issue.raised": Issue & { type: IssueType };
+  "issue.started": Issue;
+  "issue.solved": Issue;
+  "issue.reopened": Issue;
+  "service.finished": Record<string, never>;
+  "service.resumed": Record<string, never>;
   "subscription.started": { startsOn: string; endsOn: string };
 };
 export type EventType = keyof EventData;
@@ -51,6 +68,7 @@ const sentences: { [K in EventType]: (d: EventData[K]) => string } = {
   "customer.created": (d) => (d.source === "website" ? "عميل جديد وصل من الموقع" : "ضاف العميل"),
   "customer.assigned": (d) => `خلّى ${d.name} ${SLOT[d.slot]}`,
   "customer.claimed": (d) => `استلم العميل: ${SLOT[d.slot]}`,
+  "customer.released": (d) => `${d.name} خلّص دوره: ${SLOT[d.slot]}`,
   "customer.renamed": (d) => `غيّر اسم العميل من «${d.from}» لـ «${d.to}»`,
   "contact.added": (d) => `ضاف جهة اتصال: ${d.name}`,
   "contact.updated": (d) => `عدّل بيانات ${d.name}`,
@@ -78,6 +96,17 @@ const sentences: { [K in EventType]: (d: EventData[K]) => string } = {
   "requirement.received": (d) => `استلم ${requirement(d)}`,
   "requirement.reverted": (d) => `رجّع «${requirement(d)}» لسه ما وصلش`,
   "requirement.dropped": (d) => `شال «${requirement(d)}» من المطلوب`,
+  "task.added": (d) => `ضاف مهمة: ${task(d)}${d.dueOn ? `، موعدها ${due(d.dueOn)}` : ""}`,
+  "task.done": (d) => `خلّص مهمة: ${task(d)}`,
+  "task.undone": (d) => `رجّع مهمة لسه ما خلصتش: ${task(d)}`,
+  "task.moved": (d) => `غيّر موعد «${task(d)}» من ${due(d.from)} لـ ${due(d.to)}`,
+  "task.removed": (d) => `شال مهمة: ${task(d)}`,
+  "issue.raised": (d) => `رفع مشكلة ${ISSUE[d.type]}: ${d.title}`,
+  "issue.started": (d) => `بدأ يحل: ${d.title}`,
+  "issue.solved": (d) => `حل المشكلة: ${d.title}`,
+  "issue.reopened": (d) => `المشكلة رجعت تاني: ${d.title}`,
+  "service.finished": () => "قفل الخدمة: كل الشغل خلص",
+  "service.resumed": () => "رجّع الخدمة للتشغيل",
   "subscription.started": () => "الاشتراك بدأ والتاريخ اتقفل",
 };
 

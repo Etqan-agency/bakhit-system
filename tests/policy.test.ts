@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
+import type { Slot } from "@/lib/labels";
 import { visibleNav } from "@/lib/nav";
-import { type Actor, can } from "@/lib/policy";
+import { type Actor, type CustomerRef, can } from "@/lib/policy";
 
 const actor = (over: Partial<Actor>): Actor => ({
   id: "me",
@@ -38,10 +39,14 @@ describe("approving applicants", () => {
 });
 
 describe("customers", () => {
-  const nobody = { vacant: null, caretakerIds: [] };
-  const mine = { ownerIds: ["me"], departmentIds: ["other"], ...nobody };
-  const department = { ownerIds: ["x"], departmentIds: ["sales"], ...nobody };
-  const foreign = { ownerIds: ["x"], departmentIds: ["other"], ...nobody };
+  const held = (id: string, slot: Slot, departmentId: string): CustomerRef => ({
+    owners: [{ id, slot }],
+    departmentIds: [departmentId],
+    vacant: [],
+  });
+  const mine = held("me", "sales", "other");
+  const department = held("x", "sales", "sales");
+  const foreign = held("x", "sales", "other");
   test.each([
     ["gm", gm, true, true, true],
     ["manager", manager, true, true, false],
@@ -52,17 +57,29 @@ describe("customers", () => {
   });
   test("BR-05: whoever could claim a free customer sees it, but cannot change it yet", () => {
     const clerk = actor({ functions: ["onboarding"] });
-    const free = { ...foreign, vacant: "onboarding" as const };
+    const free = { ...foreign, vacant: ["onboarding" as const] };
     expect(can(clerk, "customer.read", free)).toBe(true);
     expect(can(clerk, "customer.update", free)).toBe(false);
     expect(can(seller, "customer.read", free)).toBe(false);
-    expect(can(seller, "customer.read", { ...foreign, vacant: "sales" })).toBe(false);
+    expect(can(seller, "customer.read", { ...foreign, vacant: ["sales"] })).toBe(false);
   });
   test("only caretakers and managers ask the customer for something", () => {
     expect(can(seller, "onboarding.manage", mine)).toBe(false);
-    expect(can(seller, "onboarding.manage", { ...mine, caretakerIds: ["me"] })).toBe(true);
+    expect(can(seller, "onboarding.manage", held("me", "account_manager", "other"))).toBe(true);
     expect(can(manager, "onboarding.manage", department)).toBe(true);
     expect(can(viewer, "onboarding.manage", department)).toBe(false);
+  });
+  test("operations does the work, the account manager may ask for it, the seller neither", () => {
+    const may = (slot: Slot) =>
+      (["operations.request", "operations.work", "issue.work"] as const).map((action) =>
+        can(seller, action, held("me", slot, "other")),
+      );
+    expect(may("sales")).toEqual([false, false, false]);
+    expect(may("account_manager")).toEqual([true, false, false]);
+    expect(may("operations")).toEqual([true, true, false]);
+    expect(may("technical")).toEqual([true, false, true]);
+    expect(can(manager, "operations.work", department)).toBe(true);
+    expect(can(viewer, "operations.work", department)).toBe(false);
   });
   test("a viewer looks but does not touch", () => {
     expect(can(viewer, "customer.update", department)).toBe(false);

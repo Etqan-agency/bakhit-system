@@ -61,6 +61,13 @@ export const ONBOARDING = {
   complete: "اكتمل",
 } as const;
 
+export const ISSUE = {
+  suspension: "تعليق الحساب",
+  verification: "التوثيق",
+  duplicate: "الحسابات المكررة",
+} as const;
+export const ISSUE_STATUS = { open: "لسه ما بدأتش", in_progress: "شغّالين عليها", solved: "اتحلت" } as const;
+
 export type Level = keyof typeof LEVEL;
 export type JobFunction = keyof typeof FUNCTION;
 export type Stage = keyof typeof STAGE;
@@ -68,6 +75,8 @@ export type Slot = keyof typeof SLOT;
 export type Source = keyof typeof SOURCE;
 export type DealColumn = keyof typeof DEAL;
 export type OnboardingColumn = keyof typeof ONBOARDING;
+export type IssueType = keyof typeof ISSUE;
+export type IssueStatus = keyof typeof ISSUE_STATUS;
 export type ActivityType = keyof typeof ACTIVITY;
 
 /** Whoever holds this slot is the one responsible while the customer is in that stage. */
@@ -79,3 +88,16 @@ export const RESPONSIBLE: Record<Stage, Slot | null> = {
   one_time: "operations",
   done: null,
 };
+
+/** The slots that must be filled in each stage. An open issue needs a specialist on top of these. */
+export const NEEDS: Record<Stage, Slot[]> = {
+  sales: ["sales"],
+  onboarding: ["onboarding"],
+  operations: ["operations"],
+  subscription: ["account_manager", "operations"],
+  one_time: ["operations"],
+  done: [],
+};
+
+/** Where operations works: tasks and issues exist only here. */
+export const WORKING: Stage[] = ["operations", "subscription", "one_time"];

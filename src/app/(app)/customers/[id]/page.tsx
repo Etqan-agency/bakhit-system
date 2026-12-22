@@ -16,16 +16,20 @@ import {
   Owners,
   Services,
 } from "@/features/customers/file";
+import { Issues } from "@/features/operations/issues";
+import { Tasks } from "@/features/operations/tasks";
 import { Checklist } from "@/features/pipeline/checklist";
 import { DealCard } from "@/features/pipeline/deal-card";
 import { formatDay } from "@/lib/dates";
 import { journey } from "@/lib/journey";
-import { SOURCE } from "@/lib/labels";
+import { SOURCE, WORKING } from "@/lib/labels";
 import { branches, days } from "@/lib/plural";
 import { requireUser } from "@/server/auth/session";
 import { customerFile, customerFiles, customerStory } from "@/server/domain/customer-file";
 import { listAssignees } from "@/server/domain/customers";
+import { issuesOf, listSpecialists } from "@/server/domain/issues";
 import { checklist } from "@/server/domain/onboarding";
+import { listTemplates, tasksOf } from "@/server/domain/operations";
 import { dealChoices, paymentsOf } from "@/server/domain/sales";
 import { Block, Page } from "@/ui/interactive";
 import { Chip, Fact, StageProgress } from "@/ui/primitives";
@@ -44,19 +48,32 @@ export async function generateMetadata({ params }: PageProps<"/customers/[id]">)
 export default async function CustomerPage({ params, searchParams }: PageProps<"/customers/[id]">) {
   const { user, file } = await load((await params).id);
   const search = await searchParams;
+  const worked = WORKING.includes(file.stage) || file.stage === "done";
   const tab = z
-    .enum(["overview", "branches", "files", "story", ...(file.onboarding ? (["onboarding"] as const) : [])])
+    .enum([
+      "overview",
+      "branches",
+      "files",
+      "story",
+      ...(file.onboarding ? (["onboarding"] as const) : []),
+      ...(worked ? (["tasks", "issues"] as const) : []),
+    ])
     .catch("overview")
     .parse(search.tab);
   const take = z.coerce.number().int().min(STEP).max(2000).catch(STEP).parse(search.take);
-  const [people, files, story, requirements, choices, payments] = await Promise.all([
-    file.abilities.assign ? listAssignees(user) : [],
-    customerFiles(file.id),
-    customerStory(file.id, tab === "story" ? take + 1 : 5),
-    tab === "onboarding" ? checklist(file.id) : [],
-    dealChoices(),
-    paymentsOf(file.id),
-  ]);
+  const [people, files, story, requirements, choices, payments, tasks, templates, issues, specialists] =
+    await Promise.all([
+      file.abilities.assign ? listAssignees(user) : [],
+      customerFiles(file.id),
+      customerStory(file.id, tab === "story" ? take + 1 : 5),
+      tab === "onboarding" ? checklist(file.id) : [],
+      dealChoices(),
+      paymentsOf(file.id),
+      tab === "tasks" ? tasksOf(file.id) : { open: [], done: [] },
+      tab === "tasks" ? listTemplates() : [],
+      tab === "issues" ? issuesOf(file.id) : [],
+      tab === "issues" ? listSpecialists() : [],
+    ]);
   const left = file.daysLeft;
   return (
     <Page>
@@ -99,6 +116,8 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               tab={tab}
               counts={{
                 onboarding: file.onboarding?.missing,
+                tasks: worked ? file.tasks.open : undefined,
+                issues: worked ? file.issues.open : undefined,
                 branches: file.branches.length,
                 files: files.length,
               }}
@@ -147,6 +166,16 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           {tab === "onboarding" && (
             <Block className="card pad">
               <Checklist file={file} requirements={requirements} />
+            </Block>
+          )}
+          {tab === "tasks" && (
+            <Block className="card pad">
+              <Tasks file={file} tasks={tasks} templates={templates} />
+            </Block>
+          )}
+          {tab === "issues" && (
+            <Block className="card pad">
+              <Issues file={file} issues={issues} specialists={specialists} />
             </Block>
           )}
           {tab === "branches" && (

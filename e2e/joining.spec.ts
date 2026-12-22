@@ -43,7 +43,7 @@ test("an employee sees only their own part of the system", async ({ page }) => {
   await signIn(page, "sales@abdallah-bakhit.com");
   await expect(page).toHaveURL(/\/board$/);
   await expect(page.getByRole("link", { name: "الفريق" })).toHaveCount(0);
-  for (const path of ["/team/members", "/design", "/pipeline/operations"]) {
+  for (const path of ["/team/members", "/design", "/pipeline/onboarding", "/pipeline/operations", "/pipeline/issues"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { name: "مش لاقيين الصفحة دي" }), path).toBeVisible();
   }

@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
 import { cairoDay } from "@/lib/dates";
 import { describeEvent } from "@/lib/events";
-import { daysBetween, fileGaps, nextStep } from "@/lib/journey";
+import { daysBetween, fileGaps, isExpired, nextStep } from "@/lib/journey";
 import { ACTIVITY, type ActivityType, RESPONSIBLE, SLOT, type Slot } from "@/lib/labels";
 import { storedLead } from "@/lib/lead";
 import { type Actor, can } from "@/lib/policy";
@@ -17,6 +17,7 @@ import {
   employeeNotes,
   events,
   files,
+  issues,
   onboardingRequirements,
   onboardings,
   plans,
@@ -28,7 +29,7 @@ import {
 } from "../db/schema";
 import { DomainError } from "../errors";
 import { recordEvent } from "../events/record";
-import { changeCustomer, currentDeal, customerAbilities, customerScope } from "./customers";
+import { changeCustomer, currentDeal, customerAbilities, customerScope, unsolved } from "./customers";
 import { requireForBranch } from "./onboarding";
 
 export async function canRead(actor: Actor, customerId: string) {
@@ -54,6 +55,7 @@ export async function customerFile(actor: Actor, customerId: string) {
     [subscription],
     [onboarding],
     [work],
+    [trouble],
     notes,
     [request],
   ] = await Promise.all([
@@ -110,6 +112,13 @@ export async function customerFile(actor: Actor, customerId: string) {
       .where(and(eq(tasks.customerId, customerId), isNull(tasks.doneAt))),
     db
       .select({
+        open: count(),
+        unclaimed: sql`count(*) filter (where ${issues.specialistId} is null)`.mapWith(Number),
+      })
+      .from(issues)
+      .where(and(eq(issues.customerId, customerId), unsolved)),
+    db
+      .select({
         id: employeeNotes.id,
         body: employeeNotes.body,
         at: employeeNotes.createdAt,
@@ -126,7 +135,9 @@ export async function customerFile(actor: Actor, customerId: string) {
   if (!customer) return null;
   const on = new Set(chosen.map((c) => c.serviceId));
   const responsible = RESPONSIBLE[customer.stage];
-  const abilities = await customerAbilities(actor, customer.stage, owners);
+  const abilities = await customerAbilities(actor, customer, owners);
+  const expired = isExpired(subscription);
+  const openWork = { tasks: work ?? { open: 0, late: 0 }, issues: trouble ?? { open: 0, unclaimed: 0 } };
   const primary = people.find((p) => p.isPrimary) ?? people[0] ?? null;
   return {
     id: customer.id,
@@ -140,14 +151,18 @@ export async function customerFile(actor: Actor, customerId: string) {
     services: offered
       .filter((s) => s.active || on.has(s.id))
       .map((s) => ({ id: s.id, name: s.name, on: on.has(s.id) })),
-    slots: (Object.keys(SLOT) as Slot[]).map((slot) => {
+    slots: (Object.keys(SLOT) as Slot[]).flatMap((slot) => {
       const owner = owners.find((o) => o.slot === slot) ?? null;
+      // A specialist is there for as long as there is an issue.
+      if (slot === "technical" && !owner && !openWork.issues.open) return [];
       return {
         slot,
         owner: owner && { id: owner.id, name: owner.name },
-        claimable: !owner && can(actor, "slot.claim", { slot }),
+        claimable: !owner && can(actor, "slot.claim", { slot }) && !(slot === "operations" && expired),
       };
     }),
+    expired,
+    ...openWork,
     deal: deal ? { ...deal.deal, plan: deal.plan } : null,
     daysLeft: subscription?.endsOn ? daysBetween(cairoDay(), subscription.endsOn) : null,
     onboarding: onboarding ?? null,
@@ -159,7 +174,8 @@ export async function customerFile(actor: Actor, customerId: string) {
       hasResponsible: owners.some((o) => o.slot === responsible),
       deal: deal?.deal ?? null,
       onboarding: onboarding ?? null,
-      tasks: work ?? { open: 0, late: 0 },
+      ...openWork,
+      expired,
       endsOn: subscription?.endsOn ?? null,
     }),
     gaps: fileGaps({

@@ -17,13 +17,11 @@ export type Actor = {
 type Person = { id: string; departmentId: string | null };
 type Applicant = { isCompanyEmail: boolean; emailVerified: boolean };
 export type CustomerRef = {
-  ownerIds: string[];
-  /** the departments of its owners plus the one responsible for its stage */
+  owners: { id: string; slot: Slot }[];
+  /** the departments of its owners plus those responsible for its stage */
   departmentIds: string[];
-  /** the slot its stage needs, while nobody holds it */
-  vacant: Slot | null;
-  /** owners who collect what onboarding needs from the customer */
-  caretakerIds: string[];
+  /** slots it needs right now and nobody holds */
+  vacant: Slot[];
 };
 
 type Resources = {
@@ -39,6 +37,9 @@ type Resources = {
   "customer.create": undefined;
   "slot.claim": { slot: Slot };
   "onboarding.manage": CustomerRef;
+  "operations.request": CustomerRef;
+  "operations.work": CustomerRef;
+  "issue.work": CustomerRef;
   "subscription.make_exception": undefined;
   "collections.read_all": undefined;
   "chat.create_group": undefined;
@@ -57,6 +58,8 @@ export const SLOT_FUNCTIONS: Record<Slot, JobFunction[]> = {
 
 /** Who may ask the customer for something: operations can notice a gap, but these people do the asking. */
 export const CARETAKERS: Slot[] = ["onboarding", "account_manager"];
+/** Who may ask operations for something: a new task, or a technical issue */
+export const REQUESTERS: Slot[] = ["operations", "account_manager", "technical"];
 
 const isGm = (a: Actor) => a.level === "gm";
 const has = (a: Actor, ...fns: JobFunction[]) => fns.some((f) => a.functions.includes(f));
@@ -65,6 +68,9 @@ const manages = (a: Actor, departmentId: string | null) =>
 const managesAny = (a: Actor, ids: string[]) => isGm(a) || ids.some((id) => manages(a, id));
 const seesDepartment = (a: Actor, ids: string[]) =>
   managesAny(a, ids) || (a.level === "dept_viewer" && a.departmentId !== null && ids.includes(a.departmentId));
+
+const holds = (a: Actor, r: CustomerRef, ...slots: Slot[]) =>
+  r.owners.some((o) => o.id === a.id && (!slots.length || slots.includes(o.slot)));
 
 // New sales leads are handed out by the manager, never picked.
 const mayClaim = (a: Actor, slot: Slot) => slot !== "sales" && has(a, ...SLOT_FUNCTIONS[slot]);
@@ -79,13 +85,17 @@ const rules: { [K in Action]: (actor: Actor, resource: Resources[K]) => boolean 
   "settings.manage": isGm,
   // BR-05: whoever could claim it has to see it first. Once a colleague has it, it is theirs alone.
   "customer.read": (a, r) =>
-    r.ownerIds.includes(a.id) || seesDepartment(a, r.departmentIds) || (r.vacant !== null && mayClaim(a, r.vacant)),
-  "customer.update": (a, r) => r.ownerIds.includes(a.id) || managesAny(a, r.departmentIds),
+    holds(a, r) || seesDepartment(a, r.departmentIds) || r.vacant.some((slot) => mayClaim(a, slot)),
+  "customer.update": (a, r) => holds(a, r) || managesAny(a, r.departmentIds),
   "customer.assign": (a, r) => managesAny(a, r.departmentIds),
   // Only people who then get to see the customer: it starts in the sales stage.
   "customer.create": (a) => isGm(a) || has(a, "sales"),
   "slot.claim": (a, r) => mayClaim(a, r.slot),
-  "onboarding.manage": (a, r) => r.caretakerIds.includes(a.id) || managesAny(a, r.departmentIds),
+  "onboarding.manage": (a, r) => holds(a, r, ...CARETAKERS) || managesAny(a, r.departmentIds),
+  "operations.request": (a, r) => holds(a, r, ...REQUESTERS) || managesAny(a, r.departmentIds),
+  // BR-11: whoever does the work closes it. Nobody has to approve.
+  "operations.work": (a, r) => holds(a, r, "operations") || managesAny(a, r.departmentIds),
+  "issue.work": (a, r) => holds(a, r, "technical") || managesAny(a, r.departmentIds),
   "subscription.make_exception": isGm,
   "collections.read_all": (a) => isGm(a) || has(a, "collections"),
   "chat.create_group": isGm,

@@ -52,7 +52,7 @@ curl -X POST http://localhost:3100/api/leads \
 ```bash
 pnpm typecheck && pnpm lint
 pnpm test                 # القواعد والداتابيز، على داتابيز منفصلة اسمها crm_test
-pnpm e2e                  # رحلات الدخول والانضمام والعملاء والمسار في المتصفح، على نسخة الـ production (محتاج Google Chrome)
+pnpm e2e                  # رحلات الدخول والانضمام والعملاء والمسار والتشغيل في المتصفح، على نسخة الـ production (محتاج Google Chrome)
 ```
 
 `pnpm test` و `pnpm e2e` بيستخدموا نفس داتابيز الاختبار، فشغّلهم واحد ورا التاني.

@@ -1,6 +1,6 @@
 import { cairoDay, formatDay } from "./dates";
 import type { Stage } from "./labels";
-import { days, requirements, tasks } from "./plural";
+import { days, issues, requirements, tasks } from "./plural";
 
 /** BR-14 */
 export const FOLLOW_UP_AFTER_DAYS = 3;
@@ -15,6 +15,11 @@ export const isDue = (d: Talk, now = new Date()) =>
   d.column === "follow_up" &&
   (d.needsFollowUp || daysSince(d.lastContactAt ?? d.createdAt, now) > FOLLOW_UP_AFTER_DAYS);
 
+type Term = { endsOn: string | null; renewal: string };
+/** BR-09: past its last day and not renewed. Nothing new is started until it is. */
+export const isExpired = (term: Term | null | undefined, now = new Date()) =>
+  Boolean(term?.endsOn && term.endsOn < cairoDay(now) && term.renewal !== "renewed");
+
 /** The four steps every customer walks, and where this one stands. `at` = 4 means finished. */
 export function journey(stage: Stage): { steps: string[]; at: number } {
   const last = stage === "one_time" || stage === "done" ? "تم" : "الاشتراك";
@@ -28,6 +33,8 @@ export type Situation = {
   deal: { column: "new" | "follow_up" | "won" | "lost"; lastContactAt: Date | null; needsFollowUp: boolean } | null;
   onboarding: { column: string; waitingFor: string | null; missing: number } | null;
   tasks: { open: number; late: number };
+  issues: { open: number; unclaimed: number };
+  expired: boolean;
   endsOn: string | null;
 };
 
@@ -50,9 +57,13 @@ export function nextStep(s: Situation, now = new Date()): string {
         : "كل المتطلبات وصلت. اقفل التجهيز.";
     case "operations":
     case "one_time":
+      if (s.expired) return "الاشتراك انتهى. لازم يتجدد قبل أي شغل جديد.";
       if (!s.hasResponsible) return "محتاج مسؤول تشغيل يستلمه.";
       if (s.tasks.late) return `فيه ${tasks(s.tasks.late)} متأخرة. ابدأ بيها.`;
-      return s.tasks.open ? `فاضل ${tasks(s.tasks.open)}.` : "كل المهام خلصت.";
+      if (s.issues.unclaimed) return `فيه ${issues(s.issues.unclaimed)} محتاجة أخصائي يستلمها.`;
+      if (s.issues.open) return `الأخصائي شغّال على ${issues(s.issues.open)}.`;
+      if (s.tasks.open) return `فاضل ${tasks(s.tasks.open)}.`;
+      return s.stage === "one_time" ? "مفيش شغل مفتوح. لو الخدمة خلصت، اقفلها." : "مفيش مهام مفتوحة. ضيف اللي جاي.";
     case "subscription": {
       if (!s.endsOn) return "الاشتراك لسه ما بدأش.";
       const left = daysBetween(cairoDay(now), s.endsOn);
