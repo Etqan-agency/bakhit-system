@@ -20,6 +20,25 @@ type Term = { endsOn: string | null; renewal: string };
 export const isExpired = (term: Term | null | undefined, now = new Date()) =>
   Boolean(term?.endsOn && term.endsOn < cairoDay(now) && term.renewal !== "renewed");
 
+/** BR-06: work or no work, the subscription starts this many days after payment. */
+export const START_AFTER_DAYS = 14;
+/** BR-08: the account manager hears about a renewal this many days ahead. */
+export const RENEWAL_ALERTS = [30, 15, 7] as const;
+/** A term of one month starts with 30 days left, so there the first warning is the one at 15. */
+export const firstAlert = (startsOn: string, endsOn: string) =>
+  daysBetween(startsOn, endsOn) < 31 ? RENEWAL_ALERTS[1] : RENEWAL_ALERTS[0];
+/** The tightest warning that applies with `left` days to go, or null when it is too early or already over */
+export const alertFor = (left: number, first: number) =>
+  left < 0 || left > first ? null : (RENEWAL_ALERTS.findLast((d) => left <= d) ?? null);
+/** How soon somebody has to talk to the customer about renewing */
+export type Urgency = "urgent" | "soon" | "calm";
+type Dates = { startsOn: string | null; endsOn: string | null };
+export function urgency({ startsOn, endsOn }: Dates, today = cairoDay()): Urgency {
+  if (!startsOn || !endsOn) return "calm";
+  const left = daysBetween(today, endsOn);
+  return left > firstAlert(startsOn, endsOn) ? "calm" : left <= RENEWAL_ALERTS[2] ? "urgent" : "soon";
+}
+
 /** The four steps every customer walks, and where this one stands. `at` = 4 means finished. */
 export function journey(stage: Stage): { steps: string[]; at: number } {
   const last = stage === "one_time" || stage === "done" ? "تم" : "الاشتراك";
@@ -35,7 +54,9 @@ export type Situation = {
   tasks: { open: number; late: number };
   issues: { open: number; unclaimed: number };
   expired: boolean;
+  startsOn: string | null;
   endsOn: string | null;
+  renewal: string;
 };
 
 /** One plain sentence: what should happen now. */
@@ -67,9 +88,14 @@ export function nextStep(s: Situation, now = new Date()): string {
     case "subscription": {
       if (!s.endsOn) return "الاشتراك لسه ما بدأش.";
       const left = daysBetween(cairoDay(now), s.endsOn);
+      if (s.renewal === "refused") {
+        return left < 0
+          ? "العميل رفض التجديد. الملف هيتقفل أول ما الشغل المفتوح يخلص."
+          : `العميل رفض التجديد. الشغل مكمّل لحد ${formatDay(new Date(s.endsOn))}.`;
+      }
       if (left < 0) return `الاشتراك خلص من ${days(-left)}. كلّمه على التجديد.`;
       if (left === 0) return "الاشتراك بيخلص النهارده. كلّمه على التجديد.";
-      if (left <= 30) return `فاضل ${days(left)} على نهاية الاشتراك. ابدأ كلام التجديد.`;
+      if (urgency(s, cairoDay(now)) !== "calm") return `فاضل ${days(left)} على نهاية الاشتراك. ابدأ كلام التجديد.`;
       return `الاشتراك شغال لحد ${formatDay(new Date(s.endsOn), true)}.`;
     }
     case "done":

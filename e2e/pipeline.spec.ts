@@ -1,12 +1,8 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { testEnv } from "../tests/env";
-import { signIn } from "./helpers";
+import { PNG, signIn } from "./helpers";
 
 const NAME = "مطعم الرحلة الكاملة";
-const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-  "base64",
-);
 
 const lane = (page: Page, title: string) => page.getByRole("region", { name: title, exact: true });
 const cardIn = (page: Page, title: string) => lane(page, title).locator("article", { hasText: NAME });

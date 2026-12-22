@@ -31,6 +31,7 @@ export async function withUpload(
   customerId: string,
   { name, content }: Upload,
   run: (tx: Tx, file: Stored) => Promise<void>,
+  permission: "customer.update" | "account.manage" = "customer.update",
 ) {
   const mime = MIME[name.split(".").pop()?.toLowerCase() ?? ""];
   if (!mime) throw new DomainError("النوع ده مش مدعوم. ارفع صورة أو PDF أو Word أو Excel أو ZIP.");
@@ -38,7 +39,7 @@ export async function withUpload(
   if (content.length > MAX_FILE_BYTES) throw new DomainError("أقصى حجم للملف 20 ميجا.");
   let storageKey: string | undefined;
   try {
-    await changeCustomer(actor, customerId, "customer.update", async (tx) => {
+    await changeCustomer(actor, customerId, permission, async (tx) => {
       storageKey = await store(content);
       const [file] = await tx
         .insert(files)

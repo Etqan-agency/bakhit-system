@@ -17,7 +17,7 @@ export type Actor = {
 type Person = { id: string; departmentId: string | null };
 type Applicant = { isCompanyEmail: boolean; emailVerified: boolean };
 export type CustomerRef = {
-  owners: { id: string; slot: Slot }[];
+  owners: { id: string; slot: Slot; departmentId?: string | null }[];
   /** the departments of its owners plus those responsible for its stage */
   departmentIds: string[];
   /** slots it needs right now and nobody holds */
@@ -40,6 +40,10 @@ type Resources = {
   "operations.request": CustomerRef;
   "operations.work": CustomerRef;
   "issue.work": CustomerRef;
+  "account.manage": CustomerRef;
+  "payments.read": CustomerRef;
+  "payments.remind": CustomerRef;
+  "payments.confirm": CustomerRef;
   "subscription.make_exception": undefined;
   "collections.read_all": undefined;
   "chat.create_group": undefined;
@@ -58,6 +62,8 @@ export const SLOT_FUNCTIONS: Record<Slot, JobFunction[]> = {
 
 /** Who may ask the customer for something: operations can notice a gap, but these people do the asking. */
 export const CARETAKERS: Slot[] = ["onboarding", "account_manager"];
+/** Who follows what the customer owes */
+export const PAYMENT_SLOTS: Slot[] = ["sales", "account_manager"];
 /** Who may ask operations for something: a new task, or a technical issue */
 export const REQUESTERS: Slot[] = ["operations", "account_manager", "technical"];
 
@@ -71,6 +77,10 @@ const seesDepartment = (a: Actor, ids: string[]) =>
 
 const holds = (a: Actor, r: CustomerRef, ...slots: Slot[]) =>
   r.owners.some((o) => o.id === a.id && (!slots.length || slots.includes(o.slot)));
+
+const collectsAll = (a: Actor) => isGm(a) || has(a, "collections");
+const payers = (r: CustomerRef) =>
+  r.owners.filter((o) => PAYMENT_SLOTS.includes(o.slot)).flatMap((o) => (o.departmentId ? [o.departmentId] : []));
 
 // New sales leads are handed out by the manager, never picked.
 const mayClaim = (a: Actor, slot: Slot) => slot !== "sales" && has(a, ...SLOT_FUNCTIONS[slot]);
@@ -96,8 +106,16 @@ const rules: { [K in Action]: (actor: Actor, resource: Resources[K]) => boolean 
   // BR-11: whoever does the work closes it. Nobody has to approve.
   "operations.work": (a, r) => holds(a, r, "operations") || managesAny(a, r.departmentIds),
   "issue.work": (a, r) => holds(a, r, "technical") || managesAny(a, r.departmentIds),
+  // Renewals and reports: the account manager is the only voice the customer hears.
+  "account.manage": (a, r) => holds(a, r, "account_manager") || managesAny(a, r.departmentIds),
+  // Collections staff need the money and the phone number, not the rest of the file.
+  "payments.read": (a, r) => collectsAll(a) || holds(a, r, ...PAYMENT_SLOTS) || seesDepartment(a, payers(r)),
+  "payments.remind": (a, r) => collectsAll(a) || holds(a, r, ...PAYMENT_SLOTS) || managesAny(a, payers(r)),
+  // Whoever sold it does not also declare the money received.
+  "payments.confirm": (a, r) => collectsAll(a) || managesAny(a, payers(r)),
+  // BR-07
   "subscription.make_exception": isGm,
-  "collections.read_all": (a) => isGm(a) || has(a, "collections"),
+  "collections.read_all": collectsAll,
   "chat.create_group": isGm,
   "announcement.post": (a) => isGm(a) || has(a, "management"),
 };

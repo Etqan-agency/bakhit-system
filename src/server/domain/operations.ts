@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { cairoDay } from "@/lib/dates";
-import { isExpired } from "@/lib/journey";
+import { isExpired, urgency } from "@/lib/journey";
 import { WORKING } from "@/lib/labels";
 import { type Actor, can } from "@/lib/policy";
 import { db, type Tx } from "../db";
@@ -18,7 +18,7 @@ import {
 } from "../db/schema";
 import { DomainError } from "../errors";
 import { recordEvent } from "../events/record";
-import { changeCustomer, customerScope, mustBeCovered, unsolved } from "./customers";
+import { changeCustomer, currentTerm, customerScope, moveTo, mustBeCovered, unsolved } from "./customers";
 
 /** Tasks and issues exist between the end of onboarding and the end of the work. */
 export function mustBeWorking({ stage }: { stage: (typeof customers.$inferSelect)["stage"] }) {
@@ -29,7 +29,7 @@ export function mustBeWorking({ stage }: { stage: (typeof customers.$inferSelect
 /** Everyone operations works for, split into what is mine, what is free and what colleagues hold. */
 export async function operationsDesk(actor: Actor) {
   const term = db
-    .select({ endsOn: subscriptions.endsOn, renewal: subscriptions.renewal })
+    .select({ startsOn: subscriptions.startsOn, endsOn: subscriptions.endsOn, renewal: subscriptions.renewal })
     .from(subscriptions)
     .where(eq(subscriptions.customerId, customers.id))
     .orderBy(desc(subscriptions.createdAt))
@@ -55,7 +55,7 @@ export async function operationsDesk(actor: Actor) {
       services: sql<
         string[]
       >`array(select ${services.name} from ${customerServices} join ${services} on ${services.id} = ${customerServices.serviceId} where ${customerServices.customerId} = ${customers.id} order by ${services.sort})`,
-      term: { endsOn: term.endsOn, renewal: term.renewal },
+      term: { startsOn: term.startsOn, endsOn: term.endsOn, renewal: term.renewal },
       open: work.open,
       late: work.late,
       issues: db.$count(issues, and(eq(issues.customerId, customers.id), unsolved)),
@@ -69,7 +69,12 @@ export async function operationsDesk(actor: Actor) {
     .leftJoin(users, eq(users.id, customerOwners.userId))
     .where(and(inArray(customers.stage, WORKING), teammate ? or(scope, isNotNull(customerOwners.userId)) : scope))
     .orderBy(asc(customers.stageSince), asc(customers.id));
-  const all = rows.map(({ term, ...row }) => ({ ...row, endsOn: term?.endsOn ?? null, expired: isExpired(term) }));
+  const all = rows.map(({ term, ...row }) => ({
+    ...row,
+    endsOn: term?.endsOn ?? null,
+    expired: isExpired(term),
+    urgency: term ? urgency(term) : ("calm" as const),
+  }));
   // BR-09: the clock is running on active subscriptions, so they come first. Expired ones wait for the renewal.
   const rank = (r: (typeof all)[number]) => (r.expired ? 2 : r.endsOn ? 0 : 1);
   const mine = all.filter((r) => r.owner?.id === actor.id);
@@ -276,12 +281,7 @@ export const finishService = (actor: Actor, customerId: string) =>
 export const resumeService = (actor: Actor, customerId: string) =>
   changeCustomer(actor, customerId, "customer.assign", async (tx, customer) => {
     if (customer.stage !== "done") throw new DomainError("العميل ده لسه شغّالين معاه.");
+    if (await currentTerm(tx, customerId)) throw new DomainError("ده كان عميل اشتراك. جدّد اشتراكه وهيرجع للشغل.");
     await moveTo(tx, customerId, "one_time");
     await recordEvent(tx, { type: "service.resumed", actorId: actor.id, customerId, data: {} });
   });
-
-const moveTo = (tx: Tx, customerId: string, stage: "done" | "one_time") =>
-  tx
-    .update(customers)
-    .set({ stage, stageSince: new Date(), updatedAt: new Date() })
-    .where(eq(customers.id, customerId));

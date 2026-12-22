@@ -3,6 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
+import { LeftChip } from "@/features/accounts/renewal";
+import { Subscription } from "@/features/accounts/subscription";
+import { Payments } from "@/features/collections/payments";
 import { Reach, StageChip, Story } from "@/features/customers/bits";
 import styles from "@/features/customers/customers.module.css";
 import {
@@ -23,14 +26,17 @@ import { DealCard } from "@/features/pipeline/deal-card";
 import { formatDay } from "@/lib/dates";
 import { journey } from "@/lib/journey";
 import { SOURCE, WORKING } from "@/lib/labels";
-import { branches, days } from "@/lib/plural";
+import { branches } from "@/lib/plural";
 import { requireUser } from "@/server/auth/session";
+import { paymentsOf } from "@/server/domain/collections";
 import { customerFile, customerFiles, customerStory } from "@/server/domain/customer-file";
 import { listAssignees } from "@/server/domain/customers";
 import { issuesOf, listSpecialists } from "@/server/domain/issues";
 import { checklist } from "@/server/domain/onboarding";
 import { listTemplates, tasksOf } from "@/server/domain/operations";
-import { dealChoices, paymentsOf } from "@/server/domain/sales";
+import { reportsOf } from "@/server/domain/reports";
+import { dealChoices } from "@/server/domain/sales";
+import { subscriptionsOf } from "@/server/domain/subscriptions";
 import { Block, Page } from "@/ui/interactive";
 import { Chip, Fact, StageProgress } from "@/ui/primitives";
 
@@ -49,6 +55,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   const { user, file } = await load((await params).id);
   const search = await searchParams;
   const worked = WORKING.includes(file.stage) || file.stage === "done";
+  const paying = file.deal?.column === "won" && file.abilities.payments;
   const tab = z
     .enum([
       "overview",
@@ -57,22 +64,26 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
       "story",
       ...(file.onboarding ? (["onboarding"] as const) : []),
       ...(worked ? (["tasks", "issues"] as const) : []),
+      ...(paying ? (["payments"] as const) : []),
+      ...(file.term ? (["subscription"] as const) : []),
     ])
     .catch("overview")
     .parse(search.tab);
   const take = z.coerce.number().int().min(STEP).max(2000).catch(STEP).parse(search.take);
-  const [people, files, story, requirements, choices, payments, tasks, templates, issues, specialists] =
+  const [people, files, story, requirements, choices, payments, tasks, templates, issues, specialists, terms, reports] =
     await Promise.all([
       file.abilities.assign ? listAssignees(user) : [],
       customerFiles(file.id),
       customerStory(file.id, tab === "story" ? take + 1 : 5),
       tab === "onboarding" ? checklist(file.id) : [],
       dealChoices(),
-      paymentsOf(file.id),
+      paying ? paymentsOf(user, file.id) : [],
       tab === "tasks" ? tasksOf(file.id) : { open: [], done: [] },
       tab === "tasks" ? listTemplates() : [],
       tab === "issues" ? issuesOf(file.id) : [],
       tab === "issues" ? listSpecialists() : [],
+      tab === "subscription" ? subscriptionsOf(file.id) : null,
+      tab === "subscription" ? reportsOf(user, file.id) : [],
     ]);
   const left = file.daysLeft;
   return (
@@ -86,11 +97,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             <h1>{file.name}</h1>
             <StageChip stage={file.stage} />
             {file.deal?.plan && <Chip>{file.deal.plan}</Chip>}
-            {left !== null && (
-              <Chip tone={left < 0 ? "bad" : left <= 30 ? "warn" : "good"}>
-                {left < 0 ? `خلص من ${days(-left)}` : left === 0 ? "بيخلص النهارده" : `فاضل ${days(left)}`}
-              </Chip>
-            )}
+            {left !== null && <LeftChip left={left} urgency={file.urgency} />}
           </div>
           <p>
             {branches(file.branches.length)} · جه من {SOURCE[file.source]}
@@ -101,7 +108,8 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
         </div>
       </Block>
       <div className="split">
-        <div className="stack" style={{ gap: 12 }}>
+        {/* A fixed column, so that the row of tabs scrolls on phones and does not stretch the page. */}
+        <div className="stack" style={{ gap: 12, gridTemplateColumns: "minmax(0, 1fr)" }}>
           <Block className="card pad stack">
             <StageProgress {...journey(file.stage)} />
             <div className={styles.next}>
@@ -115,7 +123,9 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               id={file.id}
               tab={tab}
               counts={{
+                payments: paying ? payments.filter((p) => !p.receivedAt).length : undefined,
                 onboarding: file.onboarding?.missing,
+                subscription: file.term ? (file.urgency === "calm" ? 0 : 1) : undefined,
                 tasks: worked ? file.tasks.open : undefined,
                 issues: worked ? file.issues.open : undefined,
                 branches: file.branches.length,
@@ -127,7 +137,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             <>
               {file.gaps.length > 0 && (
                 <Block className="card pad">
-                  <Gaps file={file} />
+                  <Gaps file={file} fixPhone={search.fix === "phone"} />
                 </Block>
               )}
               {file.request && (
@@ -178,6 +188,16 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               <Issues file={file} issues={issues} specialists={specialists} />
             </Block>
           )}
+          {tab === "payments" && (
+            <Block className="card pad">
+              <Payments payments={payments} />
+            </Block>
+          )}
+          {terms && (
+            <Block className="card pad">
+              <Subscription file={file} terms={terms} reports={reports} choices={choices} />
+            </Block>
+          )}
           {tab === "branches" && (
             <Block className="card pad stack">
               <Branches file={file} />
@@ -208,7 +228,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             <Contacts file={file} />
           </Block>
           <Block className="card pad stack">
-            <DealCard file={file} choices={choices} payments={payments} />
+            <DealCard file={file} choices={choices} />
           </Block>
           <Block className="card pad">
             <Services file={file} />

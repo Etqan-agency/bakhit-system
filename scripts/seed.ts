@@ -3,16 +3,23 @@
  * `pnpm db:seed` fills an empty database, `pnpm db:seed --reset` wipes it first.
  */
 import { hashPassword } from "better-auth/crypto";
-import { count, sql } from "drizzle-orm";
-import { cairoDay } from "../src/lib/dates";
+import { count, eq, sql } from "drizzle-orm";
+import { cairoDay, monthOf } from "../src/lib/dates";
 import type { EventData, EventType } from "../src/lib/events";
 import type { JobFunction, Level, Stage } from "../src/lib/labels";
 import { toE164 } from "../src/lib/phone";
 import { db, pool } from "../src/server/db";
 import * as t from "../src/server/db/schema";
-import { subscriptionDates } from "../src/server/domain/subscriptions";
+import { openReports } from "../src/server/domain/reports";
+import { alertRenewals, subscriptionDates } from "../src/server/domain/subscriptions";
 import { env } from "../src/server/env";
+import { store } from "../src/server/storage";
 
+/** A white square, standing in for a photo of a receipt */
+const RECEIPT = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/58BAwAI/AL+hc2rNAAAAABJRU5ErkJggg==",
+  "base64",
+);
 const PASSWORD = "Bakhit-local-2026";
 const DAY = 86_400_000;
 
@@ -142,6 +149,8 @@ type Scenario = {
   onboarding?: "awaiting_pickup" | "in_progress" | "awaiting_customer";
   /** a month that ended without a renewal, and nobody in operations */
   expired?: boolean;
+  /** a month that is about to end, and what the customer said about the next one */
+  ending?: "none" | "followed_up" | "refused";
 };
 const repeat = (n: number, s: Scenario) => Array.from({ length: n }, () => s);
 const SCENARIOS: Scenario[] = [
@@ -151,8 +160,12 @@ const SCENARIOS: Scenario[] = [
   ...repeat(3, { stage: "onboarding", deal: "won", wonAgo: [0, 3], onboarding: "awaiting_pickup" }),
   ...repeat(3, { stage: "onboarding", deal: "won", wonAgo: [2, 8], onboarding: "in_progress" }),
   ...repeat(3, { stage: "onboarding", deal: "won", wonAgo: [6, 12], onboarding: "awaiting_customer" }),
-  ...repeat(8, { stage: "operations", deal: "won", wonAgo: [6, 24] }),
-  ...repeat(10, { stage: "subscription", deal: "won", wonAgo: [30, 200] }),
+  ...repeat(8, { stage: "operations", deal: "won", wonAgo: [5, 12] }),
+  ...repeat(6, { stage: "subscription", deal: "won", wonAgo: [30, 200] }),
+  { stage: "subscription", deal: "won", wonAgo: [38, 41], ending: "none" },
+  { stage: "subscription", deal: "won", wonAgo: [30, 34], ending: "none" },
+  { stage: "subscription", deal: "won", wonAgo: [32, 36], ending: "followed_up" },
+  { stage: "subscription", deal: "won", wonAgo: [30, 36], ending: "refused" },
   { stage: "subscription", deal: "won", wonAgo: [50, 58], expired: true },
   ...repeat(3, { stage: "one_time", deal: "won", wonAgo: [5, 20] }),
   ...repeat(3, { stage: "done", deal: "won", wonAgo: [40, 120] }),
@@ -296,7 +309,7 @@ await db.transaction(async (tx) => {
     // Long enough that most subscriptions are still running, with a few already past their end.
     const plan = oneTime
       ? plans[4]
-      : scenario.expired
+      : scenario.expired || scenario.ending
         ? plans[0]
         : wonAgo !== null && wonAgo > 60
           ? pick(plans.slice(2, 4))
@@ -338,6 +351,22 @@ await db.transaction(async (tx) => {
     }
     if (lost && lastContactAt) log(customerId, "deal.lost", { reason: lost.name }, seller, lastContactAt);
     if (!wonAt || wonAgo === null) continue;
+    // A few files still miss their receipt.
+    if (i % 7) {
+      const [receipt] = await tx
+        .insert(t.files)
+        .values({
+          customerId,
+          storageKey: await store(RECEIPT),
+          name: "إيصال الدفع.png",
+          mime: "image/png",
+          size: RECEIPT.length,
+          uploadedBy: seller.id,
+          createdAt: wonAt,
+        })
+        .returning();
+      await tx.update(t.deals).set({ receiptFileId: receipt?.id }).where(eq(t.deals.id, deal.id));
+    }
     log(customerId, "deal.won", { value, plan: plan.name }, seller, wonAt);
 
     // Bigger deals are paid in parts, a month apart. The first part closes the deal.
@@ -358,6 +387,8 @@ await db.transaction(async (tx) => {
           confirmedBy: member("collections").id,
           method: pick(["تحويل بنكي", "إنستاباي", "فودافون كاش"]),
         }),
+        // Somebody already called about half of what is late.
+        ...(!received && dueAgo > 0 && i % 2 && { remindedAt: ago(2), remindedBy: member("collections").id }),
       });
       if (received) log(customerId, "payment.confirmed", { amount }, member("collections"), receivedAt);
     }
@@ -374,6 +405,12 @@ await db.transaction(async (tx) => {
         paidOn,
         createdAt: wonAt,
         ...(started && { ...dates, lockedAt }),
+        ...(scenario.ending &&
+          scenario.ending !== "none" && {
+            renewal: scenario.ending,
+            renewalNote: scenario.ending === "refused" ? "هيدير الملف بنفسه" : "موافق، ومستني أول الشهر",
+            renewalAt: ago(1),
+          }),
       });
       if (started) log(customerId, "subscription.started", dates, null, lockedAt);
     }
@@ -419,7 +456,9 @@ await db.transaction(async (tx) => {
     log(customerId, "onboarding.completed", {}, clerk, readyAt);
 
     if (plan.months !== null) {
-      await own("account_manager", member(pick(["accounts", "relationship.manager"])), readyAt);
+      const manager = member(pick(["accounts", "relationship.manager"]));
+      // Every fourth customer in operations has nobody yet to speak for it.
+      if (scenario.stage !== "operations" || i % 4 !== 1) await own("account_manager", manager, readyAt);
     }
 
     // Every fourth customer in operations is still waiting for someone to take it.
@@ -477,6 +516,32 @@ await db.transaction(async (tx) => {
   }
   await tx.insert(t.events).values(story.sort((a, b) => Number(a.at) - Number(b.at)));
 });
+
+// The jobs of the worker, so that the screens they fill are not empty on the first day.
+await openReports(monthOf(cairoDay()));
+await alertRenewals();
+const reports = await db.query.monthlyReports.findMany({ orderBy: (r, { asc }) => asc(r.customerId) });
+const written = {
+  performance: "الظهور في البحث زاد 18% عن الشهر اللي قبله، والمكالمات وصلت 64 مكالمة.",
+  workDone: "نشرنا 4 بوستات، ورديّنا على 23 تقييم، وحدّثنا صور فرعين.",
+  recommendations: "نجمع تقييمات أكتر من عملاء الفرع الجديد.",
+};
+for (const [i, { id, customerId }] of reports.entries()) {
+  const status = (["not_started", "ready", "sent", "not_started", "in_review"] as const)[i % 5];
+  if (!status || status === "not_started") continue;
+  const owners = await db.query.customerOwners.findMany({ where: (o) => eq(o.customerId, customerId) });
+  const by = (slot: string) => owners.find((o) => o.slot === slot)?.userId;
+  await db
+    .update(t.monthlyReports)
+    .set({
+      ...written,
+      status,
+      writtenBy: by("operations"),
+      ...(status !== "ready" && { reviewedBy: by("account_manager") }),
+      ...(status === "sent" && { sentAt: ago(1) }),
+    })
+    .where(eq(t.monthlyReports.id, id));
+}
 
 console.log(`Seeded ${BUSINESSES.length} customers. Password for every account: ${PASSWORD}\n`);
 console.table(

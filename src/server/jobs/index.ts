@@ -1,20 +1,31 @@
 import type { PgBoss } from "pg-boss";
 import { TIME_ZONE } from "@/lib/dates";
 import { expireInvitations } from "../domain/people";
+import { openReports } from "../domain/reports";
+import { alertRenewals, closeRefused, startSubscriptions } from "../domain/subscriptions";
 
-type Job = { name: string; cron: string; run: () => Promise<unknown> };
+/** `today` is a Cairo day. Only `pnpm job` ever passes another one, to see what a later day will bring. */
+type Job = { name: string; what: string; cron: string; run: (today?: string) => Promise<unknown> };
 
-/** Times are Cairo time. Each job must be safe to run twice. */
-const jobs: Job[] = [{ name: "invitations.expire", cron: "5 0 * * *", run: () => expireInvitations() }];
+/** Times are Cairo time. Each job must be safe to run twice: they also run whenever the worker starts. */
+export const JOBS: Job[] = [
+  { name: "invitations.expire", what: "الدعوات القديمة تنتهي", cron: "5 0 * * *", run: () => expireInvitations() },
+  { name: "subscriptions.start", what: "الاشتراك يبدأ بعد 14 يوم", cron: "10 0 * * *", run: startSubscriptions },
+  { name: "subscriptions.close", what: "اللي رفض التجديد يتقفل", cron: "20 0 * * *", run: closeRefused },
+  { name: "reports.open", what: "تقارير الشهر اللي فات تتفتح", cron: "0 1 1-3 * *", run: openReports },
+  { name: "renewals.alert", what: "تنبيهات 30 و15 و7 أيام", cron: "0 9 * * *", run: alertRenewals },
+];
 
 export async function registerJobs(boss: PgBoss) {
-  for (const job of jobs) {
+  for (const job of JOBS) {
     await boss.createQueue(job.name);
     await boss.schedule(job.name, job.cron, null, { tz: TIME_ZONE });
     await boss.work(job.name, async () => {
       const result = await job.run();
       console.log(`[worker] ${job.name}`, result ?? "done");
     });
+    // The machine may have been off at midnight.
+    await boss.send(job.name);
   }
-  return jobs.length;
+  return JOBS.length;
 }

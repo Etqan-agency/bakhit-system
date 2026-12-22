@@ -75,7 +75,7 @@ export const NAV: NavSection[] = [
         icon: TriangleAlert,
         show: does("technical", "operations"),
       },
-      { href: "/pipeline/accounts", label: "إدارة الحسابات", icon: Headset, show: does("account_mgmt"), phase: 4 },
+      { href: "/pipeline/accounts", label: "إدارة الحسابات", icon: Headset, show: does("account_mgmt") },
     ],
   },
   {
@@ -88,14 +88,12 @@ export const NAV: NavSection[] = [
         label: "المستحق",
         icon: Wallet,
         show: does("sales", "account_mgmt", "collections"),
-        phase: 4,
       },
       {
         href: "/collections/received",
         label: "آخر التحصيلات",
         icon: WalletCards,
         show: does("sales", "account_mgmt", "collections"),
-        phase: 4,
       },
     ],
   },

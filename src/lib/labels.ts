@@ -68,6 +68,20 @@ export const ISSUE = {
 } as const;
 export const ISSUE_STATUS = { open: "لسه ما بدأتش", in_progress: "شغّالين عليها", solved: "اتحلت" } as const;
 
+export const RENEWAL = {
+  none: "لسه ما اتكلمناش",
+  followed_up: "تمت المتابعة",
+  refused: "رفض التجديد",
+  renewed: "اتجدد",
+} as const;
+export const REPORT = {
+  not_started: "لسه ما اتكتبش",
+  ready: "جاهز من التشغيل",
+  in_review: "بيتراجع",
+  sent: "اتبعت للعميل",
+} as const;
+export const PAY_METHODS = ["تحويل بنكي", "إنستاباي", "فودافون كاش", "كاش", "شيك"] as const;
+
 export type Level = keyof typeof LEVEL;
 export type JobFunction = keyof typeof FUNCTION;
 export type Stage = keyof typeof STAGE;
@@ -77,6 +91,8 @@ export type DealColumn = keyof typeof DEAL;
 export type OnboardingColumn = keyof typeof ONBOARDING;
 export type IssueType = keyof typeof ISSUE;
 export type IssueStatus = keyof typeof ISSUE_STATUS;
+export type RenewalStatus = keyof typeof RENEWAL;
+export type ReportStatus = keyof typeof REPORT;
 export type ActivityType = keyof typeof ACTIVITY;
 
 /** Whoever holds this slot is the one responsible while the customer is in that stage. */
@@ -93,7 +109,7 @@ export const RESPONSIBLE: Record<Stage, Slot | null> = {
 export const NEEDS: Record<Stage, Slot[]> = {
   sales: ["sales"],
   onboarding: ["onboarding"],
-  operations: ["operations"],
+  operations: ["operations", "account_manager"],
   subscription: ["account_manager", "operations"],
   one_time: ["operations"],
   done: [],

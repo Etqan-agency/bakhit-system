@@ -24,15 +24,17 @@ const values = (form: HTMLFormElement) => {
 
 export const TABS = [
   ["overview", "نظرة عامة"],
+  ["payments", "الدفعات"],
   ["onboarding", "التجهيز"],
   ["tasks", "المهام"],
   ["issues", "المشكلات"],
+  ["subscription", "الاشتراك"],
   ["branches", "الفروع"],
   ["files", "الملفات"],
   ["story", "القصة الكاملة"],
 ] as const;
 export type FileTab = (typeof TABS)[number][0];
-const STAGED: FileTab[] = ["onboarding", "tasks", "issues"];
+const STAGED: FileTab[] = ["payments", "onboarding", "tasks", "issues", "subscription"];
 
 export function FileTabs({ id, tab, counts }: { id: string; tab: FileTab; counts: Partial<Record<FileTab, number>> }) {
   const router = useRouter();
@@ -100,9 +102,9 @@ export function FileTools({ file }: { file: CustomerFile }) {
 }
 
 /** What is missing, each with the shortest way to fill it */
-export function Gaps({ file }: { file: CustomerFile }) {
+export function Gaps({ file, fixPhone }: { file: CustomerFile; fixPhone: boolean }) {
   const router = useRouter();
-  const [phone, setPhone] = useState(false);
+  const [phone, setPhone] = useState(fixPhone && file.abilities.update);
   if (!file.gaps.length) return null;
   const fix: Record<Gap, () => void> = {
     phone: () => setPhone(true),

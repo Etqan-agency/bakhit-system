@@ -11,7 +11,9 @@ const base: Situation = {
   tasks: { open: 0, late: 0 },
   issues: { open: 0, unclaimed: 0 },
   expired: false,
+  startsOn: null,
   endsOn: null,
+  renewal: "none",
 };
 const say = (over: Partial<Situation>) => nextStep({ ...base, ...over }, now);
 
@@ -57,11 +59,14 @@ describe("the next step", () => {
     ]);
   });
   test("subscriptions count calendar days", () => {
-    const at = (endsOn: string) => say({ stage: "subscription", endsOn });
+    const at = (endsOn: string, startsOn = "2026-07-01") => say({ stage: "subscription", startsOn, endsOn });
     expect(at("2026-12-20")).toContain("خلص من يومين");
     expect(at("2026-12-22")).toContain("النهارده");
     expect(at("2027-01-21")).toContain("فاضل 30 يوم");
     expect(at("2027-06-01")).toContain("شغال لحد");
+    // A month that has just begun is not about to end.
+    expect(at("2027-01-21", "2026-12-22")).toContain("شغال لحد");
+    expect(at("2027-01-06", "2026-12-07")).toContain("فاضل 15 يوم");
   });
 });
 

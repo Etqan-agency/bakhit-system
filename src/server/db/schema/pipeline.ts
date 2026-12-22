@@ -44,6 +44,8 @@ export const deals = pgTable(
     lastContactAt: ts(),
     needsFollowUp: boolean().notNull().default(false),
     closedAt: ts(),
+    /** A renewal is a won deal of its own, so its payments are collected like any other. It never was on the sales board. */
+    isRenewal: boolean().notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
@@ -175,6 +177,9 @@ export const subscriptions = pgTable(
     /** BR-06: set together with startsOn. After this only a documented exception changes the dates. */
     lockedAt: ts(),
     renewal: renewalStatus().notNull().default("none"),
+    /** What the customer said about renewing, or why not */
+    renewalNote: text(),
+    renewalAt: ts(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -213,6 +218,8 @@ export const monthlyReports = pgTable(
     recommendations: text(),
     writtenBy: uuid().references(() => users.id),
     reviewedBy: uuid().references(() => users.id),
+    /** Why the account manager gave it back to operations */
+    returnNote: text(),
     sentAt: ts(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

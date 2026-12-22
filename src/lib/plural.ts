@@ -13,6 +13,7 @@ export const days = (n: number) => counted(n, ["يوم", "يومين", "أيام
 export const tasks = (n: number) => counted(n, ["مهمة واحدة", "مهمتين", "مهام", "مهمة"]);
 export const requirements = (n: number) => counted(n, ["متطلب واحد", "متطلبين", "متطلبات", "متطلب"]);
 export const issues = (n: number) => counted(n, ["مشكلة واحدة", "مشكلتين", "مشكلات", "مشكلة"]);
+export const payments = (n: number) => counted(n, ["دفعة واحدة", "دفعتين", "دفعات", "دفعة"]);
 export const branches = (n: number) => counted(n, ["فرع واحد", "فرعين", "فروع", "فرع"]);
 export const customers = (n: number) => counted(n, ["عميل واحد", "عميلين", "عملاء", "عميل"]);
 export const deals = (n: number) => counted(n, ["صفقة واحدة", "صفقتين", "صفقات", "صفقة"]);

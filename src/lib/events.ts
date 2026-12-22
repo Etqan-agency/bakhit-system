@@ -1,13 +1,15 @@
-import { formatDay } from "./dates";
+import { formatDay, formatMonth } from "./dates";
 import { ISSUE, type IssueType, SLOT, type Slot } from "./labels";
 import { formatPounds } from "./money";
 
 type Terms = { plan: string; value: number };
 type Task = { title: string; branch: string | null };
 type Issue = { title: string };
+type Term = { startsOn: string; endsOn: string };
 type Requirement = { label: string; branch: string | null };
 const terms = (t: Terms) => `${t.plan} بقيمة ${formatPounds(t.value)} ج.م`;
 const task = (t: Task) => (t.branch ? `${t.title} (${t.branch})` : t.title);
+const term = (t: Term) => `من ${formatDay(new Date(t.startsOn), true)} لـ ${formatDay(new Date(t.endsOn), true)}`;
 const due = (day: string | null) => (day ? formatDay(new Date(day)) : "من غير موعد");
 const requirement = (r: Requirement) => (r.branch ? `${r.label} (${r.branch})` : r.label);
 
@@ -38,7 +40,9 @@ export type EventData = {
   "deal.won": { value: number; plan: string };
   "deal.corrected": { before: Terms; after: Terms };
   "deal.lost": { reason: string };
-  "payment.confirmed": { amount: number };
+  "payment.confirmed": { amount: number; method?: string };
+  "payment.reverted": { amount: number };
+  "payment.reminded": { amount: number; dueOn: string };
   "onboarding.waiting": { for: string };
   "onboarding.resumed": Record<string, never>;
   "onboarding.completed": Record<string, never>;
@@ -57,7 +61,15 @@ export type EventData = {
   "issue.reopened": Issue;
   "service.finished": Record<string, never>;
   "service.resumed": Record<string, never>;
-  "subscription.started": { startsOn: string; endsOn: string };
+  "subscription.started": Term;
+  "subscription.exception": { before: Term; after: Term; reason: string };
+  "subscription.ended": Record<string, never>;
+  "renewal.followed_up": { note: string };
+  "renewal.refused": { reason: string };
+  "renewal.done": Terms & Term;
+  "report.ready": { period: string };
+  "report.returned": { period: string; note: string };
+  "report.sent": { period: string };
 };
 export type EventType = keyof EventData;
 
@@ -88,7 +100,9 @@ const sentences: { [K in EventType]: (d: EventData[K]) => string } = {
   "deal.won": (d) => `كسب الصفقة: ${terms(d)}`,
   "deal.corrected": (d) => `صحّح الصفقة من ${terms(d.before)} لـ ${terms(d.after)}`,
   "deal.lost": (d) => `قفل الصفقة خاسرة: ${d.reason}`,
-  "payment.confirmed": (d) => `أكّد استلام ${formatPounds(d.amount)} ج.م`,
+  "payment.confirmed": (d) => `أكّد استلام ${formatPounds(d.amount)} ج.م${d.method ? ` (${d.method})` : ""}`,
+  "payment.reverted": (d) => `لغى تأكيد استلام ${formatPounds(d.amount)} ج.م`,
+  "payment.reminded": (d) => `فكّر العميل بدفعة ${formatPounds(d.amount)} ج.م، موعدها ${due(d.dueOn)}`,
   "onboarding.waiting": (d) => `مستني من العميل: ${d.for}`,
   "onboarding.resumed": () => "رجّع التجهيز للشغل",
   "onboarding.completed": () => "خلّص التجهيز",
@@ -108,6 +122,15 @@ const sentences: { [K in EventType]: (d: EventData[K]) => string } = {
   "service.finished": () => "قفل الخدمة: كل الشغل خلص",
   "service.resumed": () => "رجّع الخدمة للتشغيل",
   "subscription.started": () => "الاشتراك بدأ والتاريخ اتقفل",
+  "subscription.exception": (d) =>
+    `استثناء إداري: الاشتراك بقى ${term(d.after)} بدل ${term(d.before)}. السبب: ${d.reason}`,
+  "subscription.ended": () => "الاشتراك خلص من غير تجديد، والشغل اتقفل",
+  "renewal.followed_up": (d) => `كلّم العميل على التجديد: ${d.note}`,
+  "renewal.refused": (d) => `العميل رفض التجديد: ${d.reason}`,
+  "renewal.done": (d) => `جدّد الاشتراك: ${terms(d)}، ${term(d)}`,
+  "report.ready": (d) => `كتب تقرير ${formatMonth(d.period)}`,
+  "report.returned": (d) => `رجّع تقرير ${formatMonth(d.period)} للتشغيل: ${d.note}`,
+  "report.sent": (d) => `بعت تقرير ${formatMonth(d.period)} للعميل`,
 };
 
 export function describeEvent(type: string, data: unknown): string {

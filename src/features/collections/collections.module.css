@@ -1,0 +1,40 @@
+.payment {
+  flex-wrap: wrap;
+}
+.payment > :first-child {
+  flex: 1 1 210px;
+  overflow-wrap: anywhere;
+}
+.amount {
+  display: grid;
+  justify-items: end;
+  min-width: 78px;
+}
+.amount strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sums {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (width <= 899px) {
+  .payment > :first-child {
+    flex: 1 0 100%;
+  }
+  .amount {
+    flex: 1;
+  }
+  .steps {
+    flex: 1 0 100%;
+  }
+  .steps > :global(.btn:not(.icon)) {
+    flex: 1;
+  }
+}

@@ -4,15 +4,16 @@ import type { Actor } from "@/lib/policy";
 import { db, type Tx } from "../db";
 import { customers, notifications } from "../db/schema";
 
-type Notice<K extends NoticeType> = { type: K; customerId: string; data: NoticeData[K] };
+type Notice<K extends NoticeType> = { type: K; customerId: string; data: NoticeData[K]; important?: boolean };
 /** In the transaction of the change it tells about. Nobody is told about what they did themselves. */
 export async function notify<K extends NoticeType>(
   tx: Tx,
-  actor: Actor,
+  /** null = the system itself */
+  actor: Actor | null,
   to: (string | null | undefined)[],
   notice: Notice<K>,
 ) {
-  const people = [...new Set(to)].filter((id) => typeof id === "string" && id !== actor.id) as string[];
+  const people = [...new Set(to)].filter((id) => typeof id === "string" && id !== actor?.id) as string[];
   if (people.length) await tx.insert(notifications).values(people.map((userId) => ({ userId, ...notice })));
 }
 

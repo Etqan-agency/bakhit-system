@@ -42,7 +42,7 @@ export async function salesBoard(actor: Actor, { owner, all }: { owner?: string;
     .from(deals)
     .leftJoin(plans, eq(plans.id, deals.planId))
     .leftJoin(lostReasons, eq(lostReasons.id, deals.lostReasonId))
-    .where(eq(deals.customerId, customers.id))
+    .where(and(eq(deals.customerId, customers.id), eq(deals.isRenewal, false)))
     .orderBy(desc(deals.createdAt))
     .limit(1)
     .as("deal");
@@ -125,7 +125,11 @@ export async function salesOwners(actor: Actor) {
 /** The choices in the deal dialogs */
 export async function dealChoices() {
   const [offered, reasons] = await Promise.all([
-    db.select({ id: plans.id, name: plans.name }).from(plans).where(eq(plans.active, true)).orderBy(asc(plans.sort)),
+    db
+      .select({ id: plans.id, name: plans.name, months: plans.months })
+      .from(plans)
+      .where(eq(plans.active, true))
+      .orderBy(asc(plans.sort)),
     db
       .select({ id: lostReasons.id, name: lostReasons.name })
       .from(lostReasons)
@@ -148,7 +152,7 @@ async function openDeal(tx: Tx, customerId: string) {
   if (deal.column === "lost") throw new DomainError("الصفقة مقفولة. رجّعها للمتابعة الأول.");
   return deal;
 }
-async function thePlan(tx: Tx, planId: string) {
+export async function thePlan(tx: Tx, planId: string) {
   const plan = await tx.query.plans.findFirst({ where: eq(plans.id, planId) });
   if (!plan) throw new DomainError("الخطة دي مش موجودة.");
   return plan;
@@ -201,7 +205,7 @@ export const changeOffer = (actor: Actor, { customerId, planId, value }: Offer) 
   });
 
 export type Terms = { customerId: string; planId: string; value: number; paidOn: string; payments: Payment[] };
-function checkTerms({ value, paidOn, payments }: Terms) {
+export function checkTerms({ value, paidOn, payments }: Terms) {
   if (value <= 0) throw new DomainError("اكتب قيمة الصفقة.");
   const ago = daysBetween(paidOn, cairoDay());
   if (ago < 0) throw new DomainError("تاريخ الدفع لسه ما جاش.");
@@ -209,10 +213,12 @@ function checkTerms({ value, paidOn, payments }: Terms) {
   const problem = paymentsProblem(value, paidOn, payments);
   if (problem) throw new DomainError(problem);
 }
+export const planPayments = (tx: Tx, dealId: string, payments: Payment[]) =>
+  tx.insert(instalments).values(payments.map((p, i) => ({ dealId, seq: i + 1, ...p })));
 /** The payment plan and the subscription both follow from the terms, so they are always written together. */
 async function applyTerms(tx: Tx, dealId: string, months: number | null, terms: Terms) {
   const { customerId, planId, value, paidOn, payments } = terms;
-  await tx.insert(instalments).values(payments.map((p, i) => ({ dealId, seq: i + 1, ...p })));
+  await planPayments(tx, dealId, payments);
   // BR-06: it gets its dates, and its lock, 14 days after the payment.
   if (months !== null) await tx.insert(subscriptions).values({ customerId, planId, value, paidOn });
 }
@@ -285,11 +291,3 @@ export async function correctDeal(actor: Actor, input: Terms) {
     await recordEvent(tx, { type: "deal.corrected", actorId: actor.id, customerId, data });
   });
 }
-
-export const paymentsOf = (customerId: string) =>
-  db
-    .select({ id: instalments.id, amount: instalments.amount, dueOn: instalments.dueOn, at: instalments.receivedAt })
-    .from(instalments)
-    .innerJoin(deals, eq(deals.id, instalments.dealId))
-    .where(eq(deals.customerId, customerId))
-    .orderBy(asc(instalments.dueOn));

@@ -16,6 +16,10 @@ export function addDays(day: string, days: number): string {
   return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
+/** Of two YYYY-MM-DD days. They sort like the calendar. */
+export const laterDay = (a: string, b: string) => [a, b].sort()[1] as string;
+export const earlierDay = (a: string, b: string) => [a, b].sort()[0] as string;
+
 export const formatDay = (at: Date, withYear = false): string =>
   at.toLocaleDateString(LOCALE, {
     timeZone: TIME_ZONE,
@@ -23,6 +27,12 @@ export const formatDay = (at: Date, withYear = false): string =>
     month: "long",
     ...(withYear && { year: "numeric" }),
   });
+
+/** "نوفمبر 2026" for a day in it, YYYY-MM-DD */
+export const formatMonth = (day: string): string =>
+  new Date(day).toLocaleDateString(LOCALE, { timeZone: "UTC", month: "long", year: "numeric" });
+/** The first day of the month `day` falls in */
+export const monthOf = (day: string): string => `${day.slice(0, 7)}-01`;
 
 export const formatWeekday = (at: Date): string =>
   at.toLocaleDateString(LOCALE, { timeZone: TIME_ZONE, weekday: "long", day: "numeric", month: "long" });

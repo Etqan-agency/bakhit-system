@@ -2,7 +2,7 @@
 import { BellRing, Check } from "lucide-react";
 import Link from "next/link";
 import { timeAgo } from "@/lib/dates";
-import { describeNotice } from "@/lib/notices";
+import { describeNotice, noticeTab } from "@/lib/notices";
 import type { UnreadNotice } from "@/server/domain/notices";
 import { Button, Pit } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
@@ -20,7 +20,7 @@ export function Notices({ notices }: { notices: UnreadNotice[] }) {
           <span className="duo">
             <strong>{describeNotice(n.type, n.data)}</strong>
             <small>
-              <Link className="link" href={`/customers/${n.customerId}?tab=issues`}>
+              <Link className="link" href={`/customers/${n.customerId}?tab=${noticeTab(n.type)}`}>
                 {n.customer}
               </Link>{" "}
               · {timeAgo(n.at)}

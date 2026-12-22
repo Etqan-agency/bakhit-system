@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
 import { cairoDay } from "@/lib/dates";
 import { describeEvent } from "@/lib/events";
-import { daysBetween, fileGaps, isExpired, nextStep } from "@/lib/journey";
+import { daysBetween, fileGaps, isExpired, nextStep, urgency } from "@/lib/journey";
 import { ACTIVITY, type ActivityType, RESPONSIBLE, SLOT, type Slot } from "@/lib/labels";
 import { storedLead } from "@/lib/lead";
 import { type Actor, can } from "@/lib/policy";
@@ -165,6 +165,8 @@ export async function customerFile(actor: Actor, customerId: string) {
     ...openWork,
     deal: deal ? { ...deal.deal, plan: deal.plan } : null,
     daysLeft: subscription?.endsOn ? daysBetween(cairoDay(), subscription.endsOn) : null,
+    urgency: subscription ? urgency(subscription) : ("calm" as const),
+    term: subscription ?? null,
     onboarding: onboarding ?? null,
     request: request ? { ...storedLead.parse(request.payload), at: request.receivedAt } : null,
     notes,
@@ -176,7 +178,9 @@ export async function customerFile(actor: Actor, customerId: string) {
       onboarding: onboarding ?? null,
       ...openWork,
       expired,
+      startsOn: subscription?.startsOn ?? null,
       endsOn: subscription?.endsOn ?? null,
+      renewal: subscription?.renewal ?? "none",
     }),
     gaps: fileGaps({
       phone: Boolean(primary?.phone),

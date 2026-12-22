@@ -45,7 +45,8 @@ import { notify } from "./notices";
 export const DEPARTMENTS_OF_STAGE: Record<Stage, string[]> = {
   sales: ["sales"],
   onboarding: ["relationship"],
-  operations: ["operations"],
+  // The account manager is found while operations is already at work.
+  operations: ["operations", "relationship"],
   // The account manager keeps the customer, operations keeps doing the work.
   subscription: ["relationship", "operations"],
   one_time: ["operations"],
@@ -125,6 +126,9 @@ export async function changeCustomer<T>(
     | "operations.request"
     | "operations.work"
     | "issue.work"
+    | "account.manage"
+    | "payments.remind"
+    | "payments.confirm"
   >,
   run: (tx: Tx, customer: typeof customers.$inferSelect) => Promise<T>,
   conn: Db = db,
@@ -138,7 +142,9 @@ export async function changeCustomer<T>(
       .where(eq(customerOwners.customerId, customerId));
     const ref = customer && (await customerRef(tx, customer, owners));
     // The same answer for "does not exist" and "not yours", so ids cannot be probed.
-    if (!ref || !can(actor, "customer.read", ref)) throw new DomainError("العميل ده مش موجود عندك.");
+    // Collections staff may act on a payment of a customer whose file is closed to them.
+    if (!ref || !(can(actor, "customer.read", ref) || can(actor, permission, ref)))
+      throw new DomainError("العميل ده مش موجود عندك.");
     assertCan(actor, permission, ref);
     return run(tx, customer);
   });
@@ -155,6 +161,23 @@ export async function currentDeal(tx: Tx, customerId: string) {
   return deal;
 }
 
+/** The latest term is the live one: it is running, about to, or waiting for a renewal. */
+export async function currentTerm(tx: Db, customerId: string) {
+  const [term] = await tx
+    .select()
+    .from(subscriptions)
+    .where(eq(subscriptions.customerId, customerId))
+    .orderBy(desc(subscriptions.createdAt))
+    .limit(1);
+  return term;
+}
+
+export const moveTo = (tx: Tx, customerId: string, stage: Stage) =>
+  tx
+    .update(customers)
+    .set({ stage, stageSince: new Date(), updatedAt: new Date() })
+    .where(eq(customers.id, customerId));
+
 /** What the actor could do with a customer they can already see. For showing and hiding buttons. */
 export async function customerAbilities(actor: Actor, customer: Subject, owners: Owner[]) {
   const ref = await customerRef(db, customer, owners);
@@ -165,6 +188,9 @@ export async function customerAbilities(actor: Actor, customer: Subject, owners:
     request: can(actor, "operations.request", ref),
     work: can(actor, "operations.work", ref),
     solve: can(actor, "issue.work", ref),
+    account: can(actor, "account.manage", ref),
+    payments: can(actor, "payments.read", ref),
+    except: can(actor, "subscription.make_exception"),
   };
 }
 
@@ -436,13 +462,8 @@ async function assignee(tx: Tx, actor: Actor, userId: string, slot: Slot) {
 
 /** BR-09: work already under way may be finished, but nothing new starts until the renewal. */
 export async function mustBeCovered(tx: Tx, customerId: string) {
-  const [term] = await tx
-    .select()
-    .from(subscriptions)
-    .where(eq(subscriptions.customerId, customerId))
-    .orderBy(desc(subscriptions.createdAt))
-    .limit(1);
-  if (isExpired(term)) throw new DomainError("الاشتراك انتهى. لازم يتجدد قبل أي شغل جديد.");
+  if (isExpired(await currentTerm(tx, customerId)))
+    throw new DomainError("الاشتراك انتهى. لازم يتجدد قبل أي شغل جديد.");
 }
 
 /** The open work of a slot follows whoever holds it. */

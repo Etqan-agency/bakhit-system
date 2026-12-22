@@ -1,5 +1,5 @@
 "use client";
-import { CircleX, FileUp, HandCoins, Handshake, Pencil } from "lucide-react";
+import { CircleX, FileUp, HandCoins, Handshake, Pencil, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { cairoDay } from "@/lib/dates";
@@ -16,9 +16,11 @@ export type DealSubject = {
   id: string;
   name: string;
   branches: number;
+  /** when the term being renewed ends */
+  endsOn?: string | null;
   deal: { planId: string | null; value: number | null; branchesCount: number | null; paidOn?: string | null };
 };
-export type DealDialog = { kind: "win" | "lose" | "offer" | "correct"; subject: DealSubject };
+export type DealDialog = { kind: "win" | "lose" | "offer" | "correct" | "renew"; subject: DealSubject };
 type Props = { choices: DealChoices; close: () => void };
 
 export function DealDialogs({ dialog, ...props }: Props & { dialog: DealDialog | null }) {
@@ -31,7 +33,7 @@ export function DealDialogs({ dialog, ...props }: Props & { dialog: DealDialog |
   const key = `${kind}-${subject.id}`;
   if (kind === "lose") return <Lose key={key} open={open} subject={subject} {...props} />;
   if (kind === "offer") return <Offer key={key} open={open} subject={subject} {...props} />;
-  return <Win key={key} open={open} subject={subject} correcting={kind === "correct"} {...props} />;
+  return <Win key={key} open={open} subject={subject} kind={kind} {...props} />;
 }
 
 type One = Props & { open: boolean; subject: DealSubject };
@@ -47,14 +49,21 @@ const Actions = ({ form, label, busy, close }: { form: string; label: string; bu
 const asText = (piasters: number | null) => (piasters === null ? "" : formatPounds(piasters));
 const PARTS = [1, 2, 3, 4, 6, 12];
 
-/** BR-01: plan, value, receipt and branches. `correcting` fixes the terms of a deal already won. */
-function Win({ open, subject, choices, close, correcting }: One & { correcting: boolean }) {
+const WIN = {
+  win: { icon: Handshake, title: "صفقة رابحة", save: "سجّل الصفقة", done: "مبروك! الصفقة اتكسبت والتجهيز اتفتح" },
+  correct: { icon: Pencil, title: "تصحيح الصفقة", save: "احفظ", done: "الصفقة اتصحّحت" },
+  renew: { icon: RefreshCw, title: "تجديد الاشتراك", save: "جدّد", done: "الاشتراك اتجدد" },
+};
+/** BR-01: plan, value, receipt and branches. `correct` fixes a deal already won, `renew` adds the next one. */
+function Win({ open, subject, choices, close, kind }: One & { kind: keyof typeof WIN }) {
+  const correcting = kind === "correct";
+  const text = WIN[kind];
   const router = useRouter();
   const toast = useToast();
   const { run, busy: saving } = useRun();
   const [sending, send] = useTransition();
   const [value, setValue] = useState(asText(subject.deal.value));
-  const [paidOn, setPaidOn] = useState(subject.deal.paidOn ?? cairoDay());
+  const [paidOn, setPaidOn] = useState((correcting && subject.deal.paidOn) || cairoDay());
   const [parts, setParts] = useState(1);
   /** Filled in once somebody changes a suggested payment by hand */
   const [custom, setCustom] = useState<{ amount: string; dueOn: string }[] | null>(null);
@@ -90,16 +99,23 @@ function Win({ open, subject, choices, close, correcting }: One & { correcting: 
     if (correcting)
       return run(
         () => correct({ customerId: subject.id, ...terms }),
-        () => done("الصفقة اتصحّحت"),
+        () => done(text.done),
       );
     if (!receipt) return setProblem("ارفع إيصال الدفع.");
     const body = new FormData();
     body.set("file", receipt);
-    body.set("deal", JSON.stringify({ ...terms, branchesCount: Number(data.get("branches")) }));
+    body.set(
+      "deal",
+      JSON.stringify({
+        ...terms,
+        ...(kind === "win" && { branchesCount: Number(data.get("branches")) }),
+        ...(kind === "renew" && { endsOn: subject.endsOn }),
+      }),
+    );
     send(async () => {
-      const response = await fetch(`/api/customers/${subject.id}/win`, { method: "POST", body }).catch(() => null);
+      const response = await fetch(`/api/customers/${subject.id}/${kind}`, { method: "POST", body }).catch(() => null);
       if (response?.ok) {
-        done("مبروك! الصفقة اتكسبت والتجهيز اتفتح");
+        done(text.done);
         return router.refresh();
       }
       const { error } = (await response?.json().catch(() => null)) ?? {};
@@ -111,11 +127,11 @@ function Win({ open, subject, choices, close, correcting }: One & { correcting: 
     <Dialog
       open={open}
       onOpenChange={close}
-      icon={correcting ? Pencil : Handshake}
+      icon={text.icon}
       width={560}
-      title={correcting ? "تصحيح الصفقة" : "صفقة رابحة"}
+      title={text.title}
       note={subject.name}
-      footer={<Actions form="win" label={correcting ? "احفظ" : "سجّل الصفقة"} busy={busy} close={close} />}
+      footer={<Actions form="win" label={text.save} busy={busy} close={close} />}
     >
       <form id="win" className="body" onSubmit={submit}>
         <div className="g2">
@@ -124,7 +140,9 @@ function Win({ open, subject, choices, close, correcting }: One & { correcting: 
               name="plan"
               label="الخطة"
               defaultValue={subject.deal.planId ?? undefined}
-              options={choices.plans.map((p) => [p.id, p.name] as const)}
+              options={choices.plans
+                .filter((p) => kind !== "renew" || p.months !== null)
+                .map((p) => [p.id, p.name] as const)}
             />
           </Field>
           <Field label="القيمة بالجنيه">
@@ -145,7 +163,7 @@ function Win({ open, subject, choices, close, correcting }: One & { correcting: 
               onChange={(e) => again(() => setPaidOn(e.target.value))}
             />
           </Field>
-          {!correcting && (
+          {kind === "win" && (
             <Field label="عدد الفروع">
               <Input
                 name="branches"

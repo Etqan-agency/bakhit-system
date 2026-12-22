@@ -1,12 +1,24 @@
 "use client";
-import { ClipboardCheck, Hand, Inbox, ListPlus, type LucideIcon, UserPlus, UsersRound, Wrench } from "lucide-react";
+import {
+  ClipboardCheck,
+  FileText,
+  Hand,
+  Inbox,
+  ListPlus,
+  type LucideIcon,
+  UserPlus,
+  UsersRound,
+  Wrench,
+} from "lucide-react";
 import { useOptimistic, useState } from "react";
+import { ReportLines } from "@/features/accounts/reports";
 import { claim } from "@/features/customers/actions";
 import { AssignDialog, type Assignee, type Assignment } from "@/features/customers/assign-dialog";
 import { cairoDay, formatDay } from "@/lib/dates";
 import { daysBetween, daysSince } from "@/lib/journey";
 import { issues as countIssues, tasks as countTasks, days } from "@/lib/plural";
 import type { MyTask, OperationsRow, TaskTarget } from "@/server/domain/operations";
+import type { ReportRow } from "@/server/domain/reports";
 import { Block, Tabs } from "@/ui/interactive";
 import { Dialog } from "@/ui/overlays";
 import { Button, Chip, EmptyState } from "@/ui/primitives";
@@ -17,17 +29,19 @@ import { TaskForm, TaskRow } from "./tasks";
 import { useTab } from "./use-tab";
 import { WorkDrawer } from "./work-drawer";
 
-const TABS = ["mine", "tasks", "queue", "colleagues"] as const;
+const TABS = ["mine", "tasks", "reports", "queue", "colleagues"] as const;
 type Tab = (typeof TABS)[number];
 const LABEL: Record<Tab, string> = {
   mine: "عملائي",
   tasks: "مهامي",
+  reports: "تقارير أكتبها",
   queue: "بانتظار مسؤول",
   colleagues: "لدى زملائك",
 };
 const EMPTY: Record<Tab, { icon: LucideIcon; title: string; note: string }> = {
   mine: { icon: Wrench, title: "لسه مفيش عملاء معاك", note: "استلم عميل من «بانتظار مسؤول» وهيظهر هنا." },
   tasks: { icon: ClipboardCheck, title: "مفيش مهام مفتوحة عندك", note: "المهام بتيجي مع العملاء اللي معاك." },
+  reports: { icon: FileText, title: "مفيش تقارير مستنياك", note: "أول كل شهر بيتفتح تقرير لكل اشتراك شغّال معاك." },
   queue: { icon: Inbox, title: "محدش مستني", note: "أي عميل يخلّص تجهيزه هيوصل هنا." },
   colleagues: { icon: UsersRound, title: "مفيش عملاء عند زمايلك", note: "هنا بتشوف مين ماسك إيه، للاطلاع بس." },
 };
@@ -39,12 +53,14 @@ type Props = {
   colleagues: OperationsRow[];
   targets: TaskTarget[];
   tasks: MyTask[];
+  /** the monthly reports operations still has to write */
+  reports: ReportRow[];
   templates: { id: string; name: string }[];
   /** empty for anyone who may not hand customers out */
   people: Assignee[];
   claims: boolean;
 };
-export function OperationsDesk({ tab: asked, tasks, targets, templates, people, claims, ...lists }: Props) {
+export function OperationsDesk({ tab: asked, tasks, reports, targets, templates, people, claims, ...lists }: Props) {
   const { run, busy, toast } = useRun();
   const [tab, setTab] = useTab<Tab>(TABS, asked, claims ? "mine" : "queue");
   const [open, setOpen] = useState<string | null>(null);
@@ -63,7 +79,8 @@ export function OperationsDesk({ tab: asked, tasks, targets, templates, people, 
   )
     .map(([title, belongs]) => ({ title, items: left.filter(belongs) }))
     .filter((g) => g.items.length);
-  const rows = tab === "tasks" ? [] : lists[tab];
+  const rows = tab === "tasks" || tab === "reports" ? [] : lists[tab];
+  const size = (t: Tab) => (t === "tasks" ? tasks : t === "reports" ? reports : lists[t]).length;
   const empty = EMPTY[tab];
 
   return (
@@ -73,7 +90,7 @@ export function OperationsDesk({ tab: asked, tasks, targets, templates, people, 
           label="أقسام التشغيل"
           value={tab}
           onChange={setTab}
-          options={TABS.map((t) => [t, LABEL[t], t === "tasks" ? tasks.length : lists[t].length] as const)}
+          options={TABS.map((t) => [t, LABEL[t], size(t)] as const)}
         />
         {targets.length > 0 && (
           <Button primary icon={ListPlus} onClick={() => setAdding(true)}>
@@ -197,7 +214,12 @@ export function OperationsDesk({ tab: asked, tasks, targets, templates, people, 
           </table>
         </Block>
       )}
-      {!(tab === "tasks" ? groups : rows).length && (
+      {tab === "reports" && reports.length > 0 && (
+        <Block className="card pad stack">
+          <ReportLines reports={reports} named />
+        </Block>
+      )}
+      {!size(tab) && (
         <Block className="card pad">
           <EmptyState icon={empty.icon} title={empty.title}>
             {empty.note}
@@ -231,5 +253,5 @@ function Term({ row }: { row: OperationsRow }) {
   if (!row.endsOn) return <small>لسه ما بدأش</small>;
   const left = daysBetween(cairoDay(), row.endsOn);
   if (row.expired) return <Chip tone="bad">خلص من {days(-left)}</Chip>;
-  return <Chip tone={left <= 30 ? "warn" : "good"}>لحد {formatDay(new Date(row.endsOn))}</Chip>;
+  return <Chip tone={row.urgency !== "calm" ? "warn" : "good"}>لحد {formatDay(new Date(row.endsOn))}</Chip>;
 }

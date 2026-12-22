@@ -7,6 +7,19 @@ import { DomainError } from "./errors";
 
 const refuse = (error: string, status: number) => Response.json({ error }, { status });
 
+/** The fields that travel next to the file, as JSON in one part of the form */
+export function fieldsOf<S extends z.ZodType>(form: FormData, key: string, schema: S): z.output<S> {
+  let json: unknown;
+  try {
+    json = JSON.parse(String(form.get(key)));
+  } catch {
+    throw new DomainError("راجع البيانات.");
+  }
+  const fields = schema.safeParse(json);
+  if (!fields.success) throw new DomainError(fields.error.issues[0]?.message ?? "راجع البيانات.");
+  return fields.data;
+}
+
 /** The same guard for every upload about a customer: signed in, a real id, and refused by size before reading it. */
 export async function acceptUpload(
   request: Request,

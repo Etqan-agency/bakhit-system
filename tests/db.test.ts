@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, getTableColumns, notLike, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { normalizeArabic } from "@/lib/arabic";
 import type { Actor } from "@/lib/policy";
@@ -36,7 +36,12 @@ test("a lost deal without a reason is refused by the database itself", async () 
 });
 
 test("the seeded subscriptions follow BR-06", async () => {
-  const rows = await db.query.subscriptions.findMany();
+  // The first term of everyone. Renewals and other test files follow their own dates.
+  const rows = await db
+    .select(getTableColumns(subscriptions))
+    .from(subscriptions)
+    .innerJoin(customers, eq(customers.id, subscriptions.customerId))
+    .where(notLike(customers.name, "%اختبار%"));
   expect(rows.length).toBeGreaterThan(10);
   for (const s of rows.filter((r) => r.startsOn)) {
     expect(s.startsOn).toBe(subscriptionDates(s.paidOn, 1).startsOn);

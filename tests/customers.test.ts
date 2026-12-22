@@ -317,8 +317,9 @@ describe("files", () => {
   });
   test("a receipt belongs to a won deal and completes the file", async () => {
     await expect(addFile(gm, await add(gm), { ...pdf, receipt: true })).rejects.toThrow();
-    const [won] = await listCustomers(gm, ask({ stage: "subscription" }));
-    const id = won?.id as string;
+    const won = await listCustomers(gm, ask({ stage: "subscription" }));
+    const files = await Promise.all(won.map((c) => customerFile(gm, c.id)));
+    const id = files.find((f) => f?.gaps.length)?.id as string;
     expect((await customerFile(gm, id))?.gaps.map((g) => g.key)).toEqual(["receipt"]);
     await addFile(gm, id, { ...pdf, receipt: true });
     expect((await customerFile(gm, id))?.gaps).toEqual([]);

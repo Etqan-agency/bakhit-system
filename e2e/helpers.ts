@@ -3,6 +3,11 @@ import { expect, type Page } from "@playwright/test";
 const startedAt = Date.now();
 const MAILPIT = "http://127.0.0.1:8035/api/v1";
 const SEED_PASSWORD = "Bakhit-local-2026";
+/** The smallest picture there is, for uploads */
+export const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 export async function signIn(page: Page, email: string, password = SEED_PASSWORD) {
   await page.goto("/login");

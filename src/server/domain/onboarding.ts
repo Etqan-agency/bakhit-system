@@ -11,11 +11,12 @@ import {
   onboardings,
   plans,
   requirementTemplates,
+  userFunctions,
   users,
 } from "../db/schema";
 import { DomainError } from "../errors";
 import { recordEvent } from "../events/record";
-import { changeCustomer, currentDeal, customerScope } from "./customers";
+import { changeCustomer, currentDeal, currentTerm, customerScope, moveTo } from "./customers";
 
 /** Closed cards leave a board after this many days, unless asked for. */
 export const CLOSED_FOR_DAYS = 30;
@@ -195,12 +196,32 @@ export const completeOnboarding = (actor: Actor, customerId: string) =>
       .update(onboardings)
       .set({ column: "complete", waitingFor: null, completedAt: now })
       .where(eq(onboardings.id, onboarding.id));
-    await tx
-      .update(customers)
-      .set({ stage: plan && plan.months === null ? "one_time" : "operations", stageSince: now, updatedAt: now })
-      .where(eq(customers.id, customerId));
+    const oneTime = plan?.months === null;
+    // BR-06: the clock may have started while onboarding was still going on.
+    const running = Boolean((await currentTerm(tx, customerId))?.lockedAt);
+    await moveTo(tx, customerId, oneTime ? "one_time" : running ? "subscription" : "operations");
     await recordEvent(tx, { type: "onboarding.completed", actorId: actor.id, customerId, data: {} });
+    if (!oneTime) await keepAsAccountManager(tx, actor, customerId);
   });
+
+/** Whoever prepared the customer and also manages accounts simply stays. Otherwise the slot waits to be claimed. */
+async function keepAsAccountManager(tx: Tx, actor: Actor, customerId: string) {
+  const [clerk] = await tx
+    .select({ id: users.id, name: users.name })
+    .from(customerOwners)
+    .innerJoin(users, and(eq(users.id, customerOwners.userId), eq(users.status, "active")))
+    .innerJoin(userFunctions, and(eq(userFunctions.userId, users.id), eq(userFunctions.function, "account_mgmt")))
+    .where(and(eq(customerOwners.customerId, customerId), eq(customerOwners.slot, "onboarding")));
+  if (!clerk) return;
+  const kept = await tx
+    .insert(customerOwners)
+    .values({ customerId, slot: "account_manager", userId: clerk.id, assignedBy: actor.id })
+    .onConflictDoNothing()
+    .returning();
+  if (!kept.length) return;
+  const data = { slot: "account_manager" as const, userId: clerk.id, name: clerk.name };
+  await recordEvent(tx, { type: "customer.assigned", actorId: actor.id, customerId, data });
+}
 
 async function findRequirement(tx: Tx, onboardingId: string, id: string) {
   const [found] = await tx

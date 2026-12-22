@@ -15,6 +15,7 @@ export const termsSchema = z.object({
   paidOn: day,
   payments: z.array(z.object({ amount: pounds, dueOn: day })),
 });
+export const renewalSchema = termsSchema.extend({ endsOn: day });
 export const wonSchema = termsSchema.extend({
   branchesCount: z.number("اكتب عدد الفروع.").int("اكتب عدد الفروع.").min(1, "فرع واحد على الأقل.").max(200),
 });

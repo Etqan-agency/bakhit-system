@@ -1,0 +1,59 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.gap {
+  flex: 1;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r);
+  background: var(--fill);
+}
+.ask > :first-child {
+  flex: 1 1 220px;
+}
+.part {
+  display: grid;
+  gap: 4px;
+}
+.part p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.lanes {
+  align-items: start;
+}
+.card {
+  text-align: start;
+}
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fixes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (width <= 899px) {
+  .lanes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.filter {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
