@@ -1,0 +1,62 @@
+/* The board of the design system (`.board`, `.lane`, `.task`) with what dragging adds to it. */
+.board {
+  display: grid;
+  grid-template-columns: repeat(var(--lanes), minmax(0, 1fr));
+  align-items: stretch;
+  gap: 12px;
+}
+.lane {
+  transition:
+    opacity 0.2s,
+    box-shadow 0.2s,
+    background 0.2s;
+}
+.lane[data-refuses="true"] {
+  opacity: 0.45;
+}
+.lane[data-over="true"] {
+  background: var(--fill-2);
+  box-shadow: inset 0 0 0 2px var(--data);
+}
+.lane header {
+  padding: 2px 4px;
+}
+.lane header h2 {
+  padding: 0;
+}
+.empty {
+  padding: 18px 8px;
+  color: var(--muted);
+  text-align: center;
+}
+.card {
+  position: relative;
+  cursor: pointer;
+  outline-offset: 2px;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.card[data-drag="true"] {
+  cursor: grab;
+}
+.lifted {
+  cursor: grabbing;
+  rotate: -1.5deg;
+  box-shadow: var(--float);
+}
+
+/* On a phone the lanes become pages to swipe through */
+@media (width <= 899px) {
+  .board {
+    grid-template-columns: repeat(var(--lanes), 84%);
+    margin-inline: -12px;
+    padding-inline: 12px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 12px;
+    scrollbar-width: none;
+  }
+  .lane {
+    scroll-snap-align: start;
+  }
+}

@@ -1,0 +1,26 @@
+import { expect, type Page } from "@playwright/test";
+
+const startedAt = Date.now();
+const MAILPIT = "http://127.0.0.1:8035/api/v1";
+const SEED_PASSWORD = "Bakhit-local-2026";
+
+export async function signIn(page: Page, email: string, password = SEED_PASSWORD) {
+  await page.goto("/login");
+  await page.getByLabel("البريد الإلكتروني").fill(email);
+  await page.getByLabel("كلمة المرور", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "دخول", exact: true }).click();
+}
+
+export async function linkFromEmail(to: string): Promise<string> {
+  let id: string | undefined;
+  await expect
+    .poll(async () => {
+      const found = await (await fetch(`${MAILPIT}/search?query=${encodeURIComponent(`to:${to}`)}`)).json();
+      // Mailpit keeps earlier runs, so only a letter from this one counts.
+      id = found.messages.find((m: { ID: string; Created: string }) => Date.parse(m.Created) >= startedAt)?.ID;
+      return id;
+    })
+    .toBeTruthy();
+  const { Text } = await (await fetch(`${MAILPIT}/message/${id}`)).json();
+  return /https?:\/\/\S+/.exec(Text)?.[0] as string;
+}

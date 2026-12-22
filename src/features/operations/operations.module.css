@@ -1,0 +1,125 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.bar > :first-child {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+.name {
+  text-align: start;
+}
+.actions,
+.load {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.actions {
+  justify-content: flex-end;
+}
+.group {
+  display: grid;
+  gap: 2px;
+}
+
+.tasks {
+  display: grid;
+}
+.task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+}
+.task + .task {
+  border-top: 1px solid var(--line);
+}
+.task > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.task > :first-child:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.task > :first-child span {
+  overflow-wrap: anywhere;
+}
+.about {
+  text-align: end;
+}
+/* `.ticks button` is for the checkbox, not for the customer's name */
+.about button {
+  display: inline;
+  width: auto;
+  padding: 0;
+  font-size: inherit;
+}
+.done summary {
+  width: max-content;
+  padding-block: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-items: end;
+  gap: 10px;
+}
+
+.next {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 11px 14px;
+  border-radius: var(--r);
+  background: var(--fill);
+}
+.next strong {
+  font-size: 14px;
+}
+
+.issue .duo strong {
+  overflow-wrap: anywhere;
+}
+.types {
+  align-items: start;
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 6px;
+}
+.none {
+  padding: 14px;
+  text-align: center;
+}
+
+/* No room for title, customer, branch and day on one line */
+@media (width <= 899px) {
+  .task {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-bottom: 8px;
+  }
+  .task > :first-child {
+    flex: 1 0 100%;
+  }
+  .about {
+    flex: 1;
+    padding-inline-start: 28px;
+    text-align: start;
+  }
+  .task > :not(:first-child):nth-last-child(1):nth-child(2) {
+    margin-inline-start: 28px;
+  }
+}

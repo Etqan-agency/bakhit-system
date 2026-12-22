@@ -1,0 +1,110 @@
+import type { JobFunction, Level, Slot } from "./labels";
+
+/**
+ * The only place that decides who may do what. The server calls `assertCan` before every
+ * change; the UI calls `can` just to hide what would be refused anyway.
+ */
+export type Actor = {
+  id: string;
+  name: string;
+  email: string;
+  status: "pending" | "active" | "disabled";
+  level: Level;
+  departmentId: string | null;
+  functions: JobFunction[];
+};
+
+type Person = { id: string; departmentId: string | null };
+type Applicant = { isCompanyEmail: boolean; emailVerified: boolean };
+export type CustomerRef = {
+  owners: { id: string; slot: Slot }[];
+  /** the departments of its owners plus those responsible for its stage */
+  departmentIds: string[];
+  /** slots it needs right now and nobody holds */
+  vacant: Slot[];
+};
+
+type Resources = {
+  "user.approve": Applicant;
+  "user.manage": Person;
+  "user.view_board": Person;
+  "user.invite": { departmentId: string };
+  "team.read": undefined;
+  "settings.manage": undefined;
+  "customer.read": CustomerRef;
+  "customer.update": CustomerRef;
+  "customer.assign": CustomerRef;
+  "customer.create": undefined;
+  "slot.claim": { slot: Slot };
+  "onboarding.manage": CustomerRef;
+  "operations.request": CustomerRef;
+  "operations.work": CustomerRef;
+  "issue.work": CustomerRef;
+  "subscription.make_exception": undefined;
+  "collections.read_all": undefined;
+  "chat.create_group": undefined;
+  "announcement.post": undefined;
+};
+export type Action = keyof Resources;
+
+/** Who is qualified to fill each slot */
+export const SLOT_FUNCTIONS: Record<Slot, JobFunction[]> = {
+  sales: ["sales"],
+  onboarding: ["onboarding", "account_mgmt"],
+  account_manager: ["account_mgmt"],
+  operations: ["operations"],
+  technical: ["technical"],
+};
+
+/** Who may ask the customer for something: operations can notice a gap, but these people do the asking. */
+export const CARETAKERS: Slot[] = ["onboarding", "account_manager"];
+/** Who may ask operations for something: a new task, or a technical issue */
+export const REQUESTERS: Slot[] = ["operations", "account_manager", "technical"];
+
+const isGm = (a: Actor) => a.level === "gm";
+const has = (a: Actor, ...fns: JobFunction[]) => fns.some((f) => a.functions.includes(f));
+const manages = (a: Actor, departmentId: string | null) =>
+  isGm(a) || (a.level === "dept_manager" && departmentId !== null && a.departmentId === departmentId);
+const managesAny = (a: Actor, ids: string[]) => isGm(a) || ids.some((id) => manages(a, id));
+const seesDepartment = (a: Actor, ids: string[]) =>
+  managesAny(a, ids) || (a.level === "dept_viewer" && a.departmentId !== null && ids.includes(a.departmentId));
+
+const holds = (a: Actor, r: CustomerRef, ...slots: Slot[]) =>
+  r.owners.some((o) => o.id === a.id && (!slots.length || slots.includes(o.slot)));
+
+// New sales leads are handed out by the manager, never picked.
+const mayClaim = (a: Actor, slot: Slot) => slot !== "sales" && has(a, ...SLOT_FUNCTIONS[slot]);
+
+const rules: { [K in Action]: (actor: Actor, resource: Resources[K]) => boolean } = {
+  // Company addresses are vouched for by a department manager; anything else needs the general manager.
+  "user.approve": (a, r) => r.emailVerified && (isGm(a) || (a.level === "dept_manager" && r.isCompanyEmail)),
+  "user.manage": (a, r) => a.id !== r.id && manages(a, r.departmentId),
+  "user.view_board": (a, r) => a.id !== r.id && manages(a, r.departmentId),
+  "user.invite": (a, r) => manages(a, r.departmentId),
+  "team.read": (a) => a.level !== "employee",
+  "settings.manage": isGm,
+  // BR-05: whoever could claim it has to see it first. Once a colleague has it, it is theirs alone.
+  "customer.read": (a, r) =>
+    holds(a, r) || seesDepartment(a, r.departmentIds) || r.vacant.some((slot) => mayClaim(a, slot)),
+  "customer.update": (a, r) => holds(a, r) || managesAny(a, r.departmentIds),
+  "customer.assign": (a, r) => managesAny(a, r.departmentIds),
+  // Only people who then get to see the customer: it starts in the sales stage.
+  "customer.create": (a) => isGm(a) || has(a, "sales"),
+  "slot.claim": (a, r) => mayClaim(a, r.slot),
+  "onboarding.manage": (a, r) => holds(a, r, ...CARETAKERS) || managesAny(a, r.departmentIds),
+  "operations.request": (a, r) => holds(a, r, ...REQUESTERS) || managesAny(a, r.departmentIds),
+  // BR-11: whoever does the work closes it. Nobody has to approve.
+  "operations.work": (a, r) => holds(a, r, "operations") || managesAny(a, r.departmentIds),
+  "issue.work": (a, r) => holds(a, r, "technical") || managesAny(a, r.departmentIds),
+  "subscription.make_exception": isGm,
+  "collections.read_all": (a) => isGm(a) || has(a, "collections"),
+  "chat.create_group": isGm,
+  "announcement.post": (a) => isGm(a) || has(a, "management"),
+};
+
+type Args<K extends Action> = Resources[K] extends undefined ? [] : [resource: Resources[K]];
+
+export function can<K extends Action>(actor: Actor, action: K, ...args: Args<K>): boolean {
+  if (actor.status !== "active") return false;
+  return rules[action](actor, args[0] as Resources[K]);
+}

@@ -1,0 +1,490 @@
+/**
+ * Fictional data for trying the system locally. Every name, number and amount is made up.
+ * `pnpm db:seed` fills an empty database, `pnpm db:seed --reset` wipes it first.
+ */
+import { hashPassword } from "better-auth/crypto";
+import { count, sql } from "drizzle-orm";
+import { cairoDay } from "../src/lib/dates";
+import type { EventData, EventType } from "../src/lib/events";
+import type { JobFunction, Level, Stage } from "../src/lib/labels";
+import { toE164 } from "../src/lib/phone";
+import { db, pool } from "../src/server/db";
+import * as t from "../src/server/db/schema";
+import { subscriptionDates } from "../src/server/domain/subscriptions";
+import { env } from "../src/server/env";
+
+const PASSWORD = "Bakhit-local-2026";
+const DAY = 86_400_000;
+
+const host = new URL(env.DATABASE_URL).hostname;
+if (!["localhost", "127.0.0.1"].includes(host) || process.env.NODE_ENV === "production") {
+  throw new Error(`Refusing to seed: ${host} is not a local database.`);
+}
+const [existing] = await db.select({ n: count() }).from(t.users);
+if (existing?.n && !process.argv.includes("--reset")) {
+  throw new Error("The database already has users. Run `pnpm db:seed --reset` to wipe it and start over.");
+}
+
+// The same data every time, so a screenshot or a bug report can be reproduced.
+let state = 20261222;
+const random = () => {
+  state = (state + 0x6d2b79f5) | 0;
+  let x = Math.imul(state ^ (state >>> 15), 1 | state);
+  x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+  return ((x ^ (x >>> 14)) >>> 0) / 2 ** 32;
+};
+const between = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
+const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
+const now = Date.now();
+const ago = (days: number) => new Date(now - days * DAY - between(0, 5 * 60) * 60_000);
+const day = (days: number) => cairoDay(new Date(now - days * DAY));
+
+const DEPARTMENTS = [
+  { key: "sales", name: "المبيعات", sort: 1 },
+  { key: "relationship", name: "علاقات العملاء", sort: 2 },
+  { key: "operations", name: "التشغيل", sort: 3 },
+];
+const SERVICES = [
+  ["profile_management", "إدارة الحساب والسمعة"],
+  ["verification", "توثيق وإثبات ملكية"],
+  ["reinstatement", "فك تعليق وحظر"],
+  ["profile_setup", "تأسيس ملف جديد"],
+  ["ownership_recovery", "استعادة ملكية"],
+] as const;
+const PLANS = [
+  { key: "monthly", name: "شهري", months: 1, price: 4_500 },
+  { key: "quarterly", name: "ربع سنوي", months: 3, price: 12_000 },
+  { key: "semi_annual", name: "نص سنوي", months: 6, price: 21_600 },
+  { key: "annual", name: "سنوي", months: 12, price: 38_400 },
+  { key: "one_time", name: "خدمة لمرة واحدة", months: null, price: 6_000 },
+] as const;
+const TASKS = [
+  "تحديث بيانات النشاط",
+  "نشر بوست الأسبوع",
+  "الرد على التقييمات",
+  "رفع صور جديدة",
+  "مراجعة الكلمات المفتاحية",
+];
+const REQUIREMENTS = [
+  { name: "صلاحية الدخول على الحساب", perBranch: false },
+  { name: "اللوجو بجودة عالية", perBranch: false },
+  { name: "السجل التجاري أو البطاقة الضريبية", perBranch: false },
+  { name: "صور الفرع من بره وجوه", perBranch: true },
+  { name: "مواعيد العمل ورقم التليفون", perBranch: true },
+];
+const LOST_REASONS = ["السعر", "اختار منافس", "مش محتاج الخدمة دلوقتي", "ما بيردش", "سبب تاني"];
+
+type Seat = { key: string; name: string; level: Level; department: string | null; functions: JobFunction[] };
+const TEAM: Seat[] = [
+  { key: "gm", name: "طارق المنشاوي", level: "gm", department: null, functions: ["management"] },
+  { key: "sales.manager", name: "هبة الشناوي", level: "dept_manager", department: "sales", functions: ["sales"] },
+  { key: "sales", name: "كريم عبدالعزيز فؤاد", level: "employee", department: "sales", functions: ["sales"] },
+  { key: "sales2", name: "ندى الجمال", level: "employee", department: "sales", functions: ["sales"] },
+  { key: "viewer", name: "سامح لطفي", level: "dept_viewer", department: "sales", functions: [] },
+  {
+    key: "relationship.manager",
+    name: "رانيا البدري",
+    level: "dept_manager",
+    department: "relationship",
+    functions: ["account_mgmt", "onboarding"],
+  },
+  { key: "onboarding", name: "محمود شاهين", level: "employee", department: "relationship", functions: ["onboarding"] },
+  { key: "accounts", name: "إيمان الصاوي", level: "employee", department: "relationship", functions: ["account_mgmt"] },
+  { key: "collections", name: "وليد حجازي", level: "employee", department: "relationship", functions: ["collections"] },
+  {
+    key: "operations.manager",
+    name: "عمرو الدسوقي",
+    level: "dept_manager",
+    department: "operations",
+    functions: ["operations"],
+  },
+  { key: "operations", name: "يارا الطحان", level: "employee", department: "operations", functions: ["operations"] },
+  {
+    key: "technical",
+    name: "مصطفى النجار",
+    level: "employee",
+    department: "operations",
+    functions: ["technical", "operations"],
+  },
+];
+
+const BUSINESSES =
+  `عيادات النور للأسنان|مطعم أبو شقرة البحري|صيدليات الحياة|جيم باور هاوس|معرض الأمل للسيارات|مدرسة الرواد الدولية|كافيه ركن القهوة|مركز الشفا للأشعة|شركة الفيروز للسياحة|حلواني القصر|مكتب العدل للمحاماة|مستشفى دار السلام|مغسلة كلين زون|أثاث بيت الياسمين|سنتر إبداع للغات|بصريات الرؤية|مصنع الدلتا للأغذية|عقارات المستقبل|صالون لمسة|ورشة الأسطى حسن|مخبز السنابل|فندق شاطئ المرجان|عيادة د. منى للجلدية|سوبر ماركت خير بلدنا|حضانة براعم|مطبعة الألوان|مركز صيانة تك فيكس|مزرعة الوادي|شركة نقل الصقر|استوديو لقطة|بيت الكباب|معمل الدقة للتحاليل|مكتبة سطور|شركة ضمان للتأمين|مركز سند للعلاج الطبيعي|محلات زينة للملابس|مجوهرات الماسة|أسماك المينا|قاعة أفراح ليالي|شركة بنيان للمقاولات|عيادة بيطري أليف|مدرسة قيادة أمان|تكييفات نسمة|زهور الربيع|شركة حلول للبرمجيات|مشويات الريف|أكاديمية كابتن|دار نقش للديكور|مركز نظرة للعيون|عطارة الأصيل`.split(
+    "|",
+  );
+const PLACES = [
+  ["مدينة نصر", "القاهرة"],
+  ["المعادي", "القاهرة"],
+  ["التجمع الخامس", "القاهرة"],
+  ["الدقي", "الجيزة"],
+  ["الشيخ زايد", "الجيزة"],
+  ["سموحة", "الإسكندرية"],
+  ["ميامي", "الإسكندرية"],
+  ["المنصورة", "الدقهلية"],
+  ["طنطا", "الغربية"],
+  ["الغردقة", "البحر الأحمر"],
+] as const;
+const FIRST = ["أحمد", "محمد", "منى", "شريف", "دينا", "خالد", "سارة", "ياسر", "نهى", "حسام", "مروة", "عادل"];
+const LAST = ["السيد", "عبدالرحمن", "الشافعي", "فاروق", "منصور", "البنا", "حلمي", "سليمان", "رمضان", "عطية"];
+const TALK = [
+  "طلب عرض سعر مفصّل للفروع",
+  "هيراجع مع شريكه ويرد",
+  "عجبه العرض وبيسأل عن التقسيط",
+  "مستني يشوف نتايج عميل زيه",
+  "طلب نكلمه بعد نهاية الشهر",
+];
+
+// Where the 50 customers stand. Lengths must add up to BUSINESSES.length.
+type Scenario = {
+  stage: Stage;
+  deal: "new" | "follow_up" | "lost" | "won";
+  wonAgo?: [number, number];
+  onboarding?: "awaiting_pickup" | "in_progress" | "awaiting_customer";
+  /** a month that ended without a renewal, and nobody in operations */
+  expired?: boolean;
+};
+const repeat = (n: number, s: Scenario) => Array.from({ length: n }, () => s);
+const SCENARIOS: Scenario[] = [
+  ...repeat(5, { stage: "sales", deal: "new" }),
+  ...repeat(7, { stage: "sales", deal: "follow_up" }),
+  ...repeat(4, { stage: "sales", deal: "lost" }),
+  ...repeat(3, { stage: "onboarding", deal: "won", wonAgo: [0, 3], onboarding: "awaiting_pickup" }),
+  ...repeat(3, { stage: "onboarding", deal: "won", wonAgo: [2, 8], onboarding: "in_progress" }),
+  ...repeat(3, { stage: "onboarding", deal: "won", wonAgo: [6, 12], onboarding: "awaiting_customer" }),
+  ...repeat(8, { stage: "operations", deal: "won", wonAgo: [6, 24] }),
+  ...repeat(10, { stage: "subscription", deal: "won", wonAgo: [30, 200] }),
+  { stage: "subscription", deal: "won", wonAgo: [50, 58], expired: true },
+  ...repeat(3, { stage: "one_time", deal: "won", wonAgo: [5, 20] }),
+  ...repeat(3, { stage: "done", deal: "won", wonAgo: [40, 120] }),
+];
+if (SCENARIOS.length !== BUSINESSES.length) throw new Error("Every business needs exactly one scenario.");
+
+const password = await hashPassword(PASSWORD);
+
+await db.transaction(async (tx) => {
+  if (existing?.n) {
+    const { rows } = await tx.execute<{ tables: string }>(
+      sql`select string_agg(format('%I.%I', schemaname, tablename), ', ') as tables from pg_tables where schemaname = 'public'`,
+    );
+    await tx.execute(sql.raw(`truncate ${rows[0]?.tables}`));
+  }
+
+  const departments = await tx.insert(t.departments).values(DEPARTMENTS).returning();
+  const departmentId = (key: string | null) => departments.find((d) => d.key === key)?.id ?? null;
+  const services = await tx
+    .insert(t.services)
+    .values(SERVICES.map(([key, name], sort) => ({ key, name, sort })))
+    .returning();
+  const planRows = await tx
+    .insert(t.plans)
+    .values(PLANS.map(({ key, name, months }, sort) => ({ key, name, months, sort })))
+    .returning();
+  const plans = PLANS.map((p) => ({ ...p, id: planRows.find((r) => r.key === p.key)?.id as string }));
+  const templates = await tx
+    .insert(t.taskTemplates)
+    .values(TASKS.map((name, sort) => ({ name, sort })))
+    .returning();
+  const requirements = await tx
+    .insert(t.requirementTemplates)
+    .values(REQUIREMENTS.map((r, sort) => ({ ...r, sort })))
+    .returning();
+  const reasons = await tx
+    .insert(t.lostReasons)
+    .values(LOST_REASONS.map((name, sort) => ({ name, sort })))
+    .returning();
+
+  const email = (key: string) => `${key}@${env.COMPANY_EMAIL_DOMAIN}`;
+  const users = await tx
+    .insert(t.users)
+    .values([
+      ...TEAM.map((p) => ({
+        name: p.name,
+        email: email(p.key),
+        emailVerified: true,
+        status: "active" as const,
+        level: p.level,
+        departmentId: departmentId(p.department),
+        approvedAt: ago(300),
+        createdAt: ago(301),
+      })),
+      { name: "بسنت الغريب", email: email("new.employee"), emailVerified: true, createdAt: ago(0) },
+      { name: "زياد مراد", email: "ziad.mourad@example.com", emailVerified: true, createdAt: ago(1) },
+    ])
+    .returning();
+  await tx
+    .insert(t.accounts)
+    .values(users.map((u) => ({ userId: u.id, accountId: u.id, providerId: "credential", password })));
+  const member = (key: string) => {
+    const user = users.find((u) => u.email === email(key));
+    if (!user) throw new Error(`No seat called ${key}`);
+    return user;
+  };
+  await tx
+    .insert(t.userFunctions)
+    .values(TEAM.flatMap((p) => p.functions.map((f) => ({ userId: member(p.key).id, function: f }))));
+  await tx.insert(t.invitations).values({
+    email: email("invited"),
+    name: "آية الحسيني",
+    departmentId: departmentId("operations") as string,
+    functions: ["operations"],
+    invitedBy: member("gm").id,
+    expiresAt: new Date(now + 5 * DAY),
+  });
+
+  type Person = ReturnType<typeof member>;
+  const story: (typeof t.events.$inferInsert)[] = [];
+  const log = <K extends EventType>(customerId: string, type: K, data: EventData[K], actor: Person | null, at: Date) =>
+    story.push({ customerId, type, data, actorId: actor?.id ?? null, at });
+
+  for (const [i, scenario] of SCENARIOS.entries()) {
+    const wonAgo = scenario.wonAgo ? between(...scenario.wonAgo) : null;
+    const createdAgo = (wonAgo ?? 0) + (scenario.deal === "new" ? between(0, 4) : between(6, 30));
+    const createdAt = ago(createdAgo);
+    const fromWebsite = i % 3 === 0;
+    const seller = member(pick(["sales", "sales2", "sales.manager"]));
+    // Two brand-new website requests nobody has picked up yet.
+    const unclaimed = scenario.deal === "new" && fromWebsite;
+
+    const [customer] = await tx
+      .insert(t.customers)
+      .values({
+        name: BUSINESSES[i] as string,
+        stage: scenario.stage,
+        source: fromWebsite ? "website" : pick(["referral", "social", "ads"]),
+        createdBy: fromWebsite ? null : seller.id,
+        createdAt,
+        stageSince:
+          wonAgo === null ? createdAt : ago(scenario.stage === "onboarding" ? wonAgo : Math.max(0, wonAgo - 4)),
+      })
+      .returning();
+    if (!customer) throw new Error("Insert returned nothing.");
+    const customerId = customer.id;
+    log(customerId, "customer.created", { source: customer.source }, fromWebsite ? null : seller, createdAt);
+
+    const service = pick(services);
+    await tx.insert(t.customerServices).values({ customerId, serviceId: service.id });
+    const places = [...PLACES].sort(() => random() - 0.5).slice(0, between(1, 4));
+    const branches = await tx
+      .insert(t.branches)
+      .values(places.map(([name, city]) => ({ customerId, name: `فرع ${name}`, city })))
+      .returning();
+    await tx.insert(t.contacts).values(
+      Array.from({ length: between(1, 2) }, (_, n) => ({
+        customerId,
+        name: `${pick(FIRST)} ${pick(LAST)}`,
+        title: n ? "مسؤول التسويق" : "صاحب النشاط",
+        phone: toE164(`01${pick(["0", "1", "2", "5"])}${String(between(0, 99_999_999)).padStart(8, "0")}`),
+        isPrimary: n === 0,
+      })),
+    );
+    if (fromWebsite) {
+      await tx.insert(t.webLeads).values({
+        customerId,
+        payload: { service: service.name, branches: places.map(([name, city]) => ({ name, city })) },
+        receivedAt: createdAt,
+      });
+    }
+
+    const own = async (slot: (typeof t.ownerSlot.enumValues)[number], person: Person, at: Date) => {
+      await tx.insert(t.customerOwners).values({ customerId, slot, userId: person.id, assignedAt: at });
+      log(customerId, "customer.claimed", { slot }, person, at);
+    };
+    const later = (hours: number) => new Date(Math.min(now, createdAt.getTime() + hours * 3_600_000));
+    if (!unclaimed) await own("sales", seller, later(1));
+
+    const oneTime = scenario.stage === "one_time" || scenario.stage === "done";
+    // Long enough that most subscriptions are still running, with a few already past their end.
+    const plan = oneTime
+      ? plans[4]
+      : scenario.expired
+        ? plans[0]
+        : wonAgo !== null && wonAgo > 60
+          ? pick(plans.slice(2, 4))
+          : pick(plans.slice(0, 4));
+    if (!plan) throw new Error("No plan.");
+    const value = plan.price * places.length * 100;
+    const wonAt = wonAgo === null ? null : new Date(Math.max(ago(wonAgo).getTime(), later(2).getTime()));
+    const lost = scenario.deal === "lost" ? pick(reasons) : null;
+    const lastContactAt = scenario.deal === "new" ? null : (wonAt ?? ago(between(0, 5)));
+    const [deal] = await tx
+      .insert(t.deals)
+      .values({
+        customerId,
+        column: scenario.deal,
+        planId: scenario.deal === "new" ? null : plan.id,
+        value: scenario.deal === "new" ? null : value,
+        branchesCount: places.length,
+        paidOn: wonAt && cairoDay(wonAt),
+        lostReasonId: lost?.id,
+        lastContactAt,
+        needsFollowUp: scenario.deal === "follow_up" && i % 2 === 0,
+        closedAt: wonAt ?? (lost ? lastContactAt : null),
+        createdAt,
+      })
+      .returning();
+    if (!deal) throw new Error("Insert returned nothing.");
+    if (lastContactAt) {
+      await tx.insert(t.activities).values([
+        { customerId, dealId: deal.id, type: "call", body: pick(TALK), actorId: seller.id, at: later(3) },
+        {
+          customerId,
+          dealId: deal.id,
+          type: scenario.deal === "follow_up" ? "follow_up" : "offer_sent",
+          body: pick(TALK),
+          actorId: seller.id,
+          at: lastContactAt,
+        },
+      ]);
+    }
+    if (lost && lastContactAt) log(customerId, "deal.lost", { reason: lost.name }, seller, lastContactAt);
+    if (!wonAt || wonAgo === null) continue;
+    log(customerId, "deal.won", { value, plan: plan.name }, seller, wonAt);
+
+    // Bigger deals are paid in parts, a month apart. The first part closes the deal.
+    const parts = value >= 3_000_000 ? 3 : value >= 2_000_000 ? 2 : 1;
+    const share = Math.floor(value / parts);
+    for (let n = 0; n < parts; n++) {
+      const dueAgo = wonAgo - n * 30;
+      const amount = n === parts - 1 ? value - share * (parts - 1) : share;
+      const received = n === 0 || (dueAgo > 0 && random() < 0.6);
+      const receivedAt = n === 0 ? wonAt : new Date(Math.min(now, ago(dueAgo).getTime() + DAY));
+      await tx.insert(t.instalments).values({
+        dealId: deal.id,
+        seq: n + 1,
+        amount,
+        dueOn: day(dueAgo),
+        ...(received && {
+          receivedAt,
+          confirmedBy: member("collections").id,
+          method: pick(["تحويل بنكي", "إنستاباي", "فودافون كاش"]),
+        }),
+      });
+      if (received) log(customerId, "payment.confirmed", { amount }, member("collections"), receivedAt);
+    }
+
+    if (plan.months !== null) {
+      const paidOn = cairoDay(wonAt);
+      const dates = subscriptionDates(paidOn, plan.months);
+      const started = dates.startsOn <= cairoDay();
+      const lockedAt = new Date(`${dates.startsOn}T00:05:00+02:00`);
+      await tx.insert(t.subscriptions).values({
+        customerId,
+        planId: plan.id,
+        value,
+        paidOn,
+        createdAt: wonAt,
+        ...(started && { ...dates, lockedAt }),
+      });
+      if (started) log(customerId, "subscription.started", dates, null, lockedAt);
+    }
+
+    const finished = !scenario.onboarding;
+    const readyAt = new Date(Math.min(now, wonAt.getTime() + 4 * DAY));
+    const [onboarding] = await tx
+      .insert(t.onboardings)
+      .values({
+        customerId,
+        column: scenario.onboarding ?? "complete",
+        waitingFor: scenario.onboarding === "awaiting_customer" ? "صور الفروع" : null,
+        completedAt: finished ? readyAt : null,
+        createdAt: wonAt,
+      })
+      .returning();
+    if (!onboarding) throw new Error("Insert returned nothing.");
+    const clerk = member("onboarding");
+    await tx.insert(t.onboardingRequirements).values(
+      requirements
+        .flatMap<{ r: (typeof requirements)[number]; branchId: string | null }>((r) =>
+          r.perBranch ? branches.map((b) => ({ r, branchId: b.id })) : [{ r, branchId: null }],
+        )
+        .map(({ r, branchId }) => {
+          // The photos are what "awaiting customer" is waiting for.
+          const received =
+            finished ||
+            (scenario.onboarding !== "awaiting_pickup" &&
+              !(r.perBranch && scenario.onboarding === "awaiting_customer") &&
+              random() < 0.6);
+          return {
+            onboardingId: onboarding.id,
+            templateId: r.id,
+            branchId,
+            label: r.name,
+            ...(received && { receivedAt: readyAt, receivedBy: clerk.id }),
+          };
+        }),
+    );
+    if (scenario.onboarding === "awaiting_pickup") continue;
+    await own("onboarding", clerk, wonAt);
+    if (!finished) continue;
+    log(customerId, "onboarding.completed", {}, clerk, readyAt);
+
+    if (plan.months !== null) {
+      await own("account_manager", member(pick(["accounts", "relationship.manager"])), readyAt);
+    }
+
+    // Every fourth customer in operations is still waiting for someone to take it.
+    if (scenario.expired || (scenario.stage === "operations" && i % 4 === 0)) continue;
+    const operator = member(pick(["operations", "technical", "operations.manager"]));
+    await own("operations", operator, readyAt);
+    const allDone = scenario.stage === "done";
+    await tx.insert(t.tasks).values(
+      templates.slice(0, between(2, 5)).map((template) => {
+        const dueAgo = allDone ? between(5, 30) : between(-6, 6);
+        const done = allDone || (dueAgo > 0 && random() < 0.7);
+        return {
+          customerId,
+          branchId: pick(branches).id,
+          templateId: template.id,
+          title: template.name,
+          assigneeId: operator.id,
+          dueOn: day(dueAgo),
+          createdBy: operator.id,
+          createdAt: readyAt,
+          ...(done && { doneAt: new Date(Math.max(readyAt.getTime(), now - dueAgo * DAY)), doneBy: operator.id }),
+        };
+      }),
+    );
+    if (i % 5 === 0) {
+      const claimed = i % 2 === 0;
+      const technician = member("technical");
+      await tx.insert(t.issues).values({
+        customerId,
+        type: pick(["suspension", "verification", "duplicate"]),
+        title: pick(["الملف اتعلّق فجأة", "كود التوثيق ما وصلش", "فيه ملف مكرر لنفس الفرع"]),
+        status: claimed ? "in_progress" : "open",
+        specialistId: claimed ? technician.id : null,
+        raisedBy: operator.id,
+        createdAt: ago(between(0, 2)),
+      });
+      if (claimed) await own("technical", technician, ago(0));
+    }
+    if (i % 5 === 1) {
+      const technician = member("technical");
+      const title = "طلب توثيق اترفض";
+      const solvedAt = ago(between(0, 3));
+      await tx.insert(t.issues).values({
+        customerId,
+        type: "verification",
+        title,
+        status: "solved",
+        specialistId: technician.id,
+        raisedBy: operator.id,
+        createdAt: new Date(solvedAt.getTime() - 2 * DAY),
+        solvedAt,
+      });
+      log(customerId, "issue.solved", { title }, technician, solvedAt);
+    }
+  }
+  await tx.insert(t.events).values(story.sort((a, b) => Number(a.at) - Number(b.at)));
+});
+
+console.log(`Seeded ${BUSINESSES.length} customers. Password for every account: ${PASSWORD}\n`);
+console.table(
+  TEAM.map((p) => ({
+    email: `${p.key}@${env.COMPANY_EMAIL_DOMAIN}`,
+    name: p.name,
+    level: p.level,
+    department: p.department ?? "-",
+  })),
+);
+await pool.end();
