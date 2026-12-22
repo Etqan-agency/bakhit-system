@@ -11,6 +11,8 @@ const schema = z.object({
   LEADS_TOKEN: z.string().min(24).or(z.literal("")).optional(),
   /** Uploaded files. In production a mounted volume that is part of the backup. */
   STORAGE_DIR: z.string().default("./storage"),
+  /** Where the server keeps its backups. Only the worker there has it, to notice when they stop. */
+  BACKUP_DIR: z.string().optional(),
 });
 
 const parsed = schema.safeParse(process.env);

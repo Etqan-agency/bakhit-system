@@ -27,7 +27,7 @@ import type { ReportRow } from "@/server/domain/reports";
 import type { DealChoices } from "@/server/domain/sales";
 import type { AccountRow, IncompleteRow } from "@/server/domain/subscriptions";
 import { Block, Keys, Tabs } from "@/ui/interactive";
-import { Button, Chip, EmptyState } from "@/ui/primitives";
+import { ActionsHead, Button, Chip, EmptyState } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import styles from "./accounts.module.css";
 import { LeftChip, RenewalChip, RenewalSteps } from "./renewal";
@@ -140,7 +140,7 @@ export function AccountsDesk({ tab: asked, choices, people, claims, leads, works
                   <th>الاشتراك</th>
                   <th className="md">محتاج منك</th>
                   {leads && <th className="md">مدير الحساب</th>}
-                  {people.length > 0 && <th aria-label="إجراءات" />}
+                  {people.length > 0 && <ActionsHead />}
                 </tr>
               </thead>
               <tbody>

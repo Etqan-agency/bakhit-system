@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatDay, formatMonth } from "@/lib/dates";
 import { REPORT, type ReportStatus } from "@/lib/labels";
-import type { ReportRow, ReportText } from "@/server/domain/reports";
+import { REPORT_PARTS, type ReportText, reportLetter } from "@/lib/report";
+import type { ReportRow } from "@/server/domain/reports";
 import { Dialog } from "@/ui/overlays";
 import { Button, Chip, EmptyState, Field, Input, Pit, Skeleton, Textarea, type Tone } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
@@ -60,12 +61,6 @@ export function ReportLines({ reports, named }: { reports: ReportRow[]; named?: 
   );
 }
 
-const PARTS: [keyof ReportText, string, string][] = [
-  ["performance", "الأداء", "الظهور والمكالمات وطلبات الاتجاهات والتقييمات، مقارنة بالشهر اللي قبله"],
-  ["workDone", "الأعمال اللي اتنفذت", "اللي اتعمل على الملف خلال الشهر"],
-  ["recommendations", "التوصيات", "المقترح للشهر الجاي"],
-];
-
 /** Operations writes, the account manager reviews and sends. Anyone else reads. */
 export function ReportDialog({ report, close }: { report: ReportRow | null; close: () => void }) {
   const { run, busy, toast } = useRun();
@@ -101,9 +96,7 @@ export function ReportDialog({ report, close }: { report: ReportRow | null; clos
   };
   const copy = () => {
     if (!loaded) return;
-    const parts = PARTS.filter(([key]) => loaded[key]).map(([key, title]) => `*${title}*\n${loaded[key]}`);
-    const whole = [`تقرير ${formatMonth(shown.period)} - ${shown.customer.name}`, ...parts].join("\n\n");
-    navigator.clipboard.writeText(whole).then(
+    navigator.clipboard.writeText(reportLetter(shown.customer.name, shown.period, loaded)).then(
       () => toast("التقرير اتنسخ. الصقه للعميل"),
       () => toast("المتصفح منع النسخ. علّم على النص وانسخه بإيدك.", { bad: true }),
     );
@@ -207,7 +200,7 @@ export function ReportDialog({ report, close }: { report: ReportRow | null; clos
           </form>
         )}
         {loaded &&
-          PARTS.map(([key, title, hint]) =>
+          REPORT_PARTS.map(([key, title, hint]) =>
             writing || reviewing ? (
               <Field key={key} label={title}>
                 <Textarea

@@ -174,3 +174,10 @@ export const EmptyState = ({
 export const Skeleton = ({ height = 16, width = "100%" }: { height?: number; width?: number | string }) => (
   <span className="skeleton" style={{ height, width }} />
 );
+
+/** The last column of a table, over the buttons. Nothing to see there, but a screen reader names the column. */
+export const ActionsHead = () => (
+  <th>
+    <span className="sr-only">إجراءات</span>
+  </th>
+);

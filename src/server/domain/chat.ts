@@ -58,9 +58,8 @@ type Room = typeof rooms.$inferSelect;
 export async function roomsOf(actor: Actor, only?: SQL) {
   const partner = withOther(actor);
   const last = db
-    .select({ at: messages.createdAt, body: messages.body, authorId: messages.authorId, author: users.name })
+    .select({ at: messages.createdAt, body: messages.body, authorId: messages.authorId })
     .from(messages)
-    .innerJoin(users, eq(users.id, messages.authorId))
     .where(eq(messages.roomId, rooms.id))
     .orderBy(desc(messages.createdAt))
     .limit(1)
@@ -86,7 +85,7 @@ export async function roomsOf(actor: Actor, only?: SQL) {
       member: isNotNull(mine.userId).mapWith(Boolean),
       at: last.at,
       body: last.body,
-      author: last.author,
+      author: users.name,
       authorId: last.authorId,
       unread: fresh,
       mentioned: called,
@@ -96,6 +95,8 @@ export async function roomsOf(actor: Actor, only?: SQL) {
     .leftJoin(mine, and(eq(mine.roomId, rooms.id), eq(mine.userId, actor.id)))
     .leftJoinLateral(partner, sql`true`)
     .leftJoinLateral(last, sql`true`)
+    // Joined here and not inside `last`: there it reads every message of every room before keeping one.
+    .leftJoin(users, eq(users.id, last.authorId))
     .where(
       and(
         await roomScope(actor),

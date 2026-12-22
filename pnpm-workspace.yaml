@@ -2,3 +2,7 @@ packages: []
 allowBuilds:
   esbuild: true
   sharp: true
+# exceljs asks for versions with known holes. Only its reading side uses them, and we only write, but there is no reason to keep them.
+overrides:
+  unzipper: ^0.12.5
+  uuid: ^11.1.1

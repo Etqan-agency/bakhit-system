@@ -3,6 +3,7 @@ import { addDays, addMonths, cairoDay, earlierDay, laterDay, monthOf } from "@/l
 import { daysBetween } from "@/lib/journey";
 import { WORKING } from "@/lib/labels";
 import { type Actor, standsFor } from "@/lib/policy";
+import type { ReportText } from "@/lib/report";
 import { db, type Tx } from "../db";
 import { customerOwners, customers, monthlyReports, subscriptions, users } from "../db/schema";
 import { DomainError } from "../errors";
@@ -107,7 +108,6 @@ export async function readReport(actor: Actor, id: string) {
 
 type Report = typeof monthlyReports.$inferSelect;
 type ReportRef = { customerId: string; id: string };
-export type ReportText = { performance: string; workDone: string; recommendations: string };
 const change = (
   actor: Actor,
   { customerId, id }: ReportRef,

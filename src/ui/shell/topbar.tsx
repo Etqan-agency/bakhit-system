@@ -63,10 +63,14 @@ export function Topbar({ user, desk, pages }: Props) {
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.42, duration: 0.35 }}
       >
-        <button type="button" className="search" onClick={() => palette.setOpen(true)} aria-label="بحث">
+        <button type="button" className="search" onClick={() => palette.setOpen(true)}>
           <Search size={17} />
-          <span>بحث</span>
-          <kbd dir="ltr">Ctrl K</kbd>
+          {/* The name of the button. Not a span: phones hide those and leave the icon. */}
+          <i className="sr-only">بحث</i>
+          <span aria-hidden>بحث</span>
+          <kbd dir="ltr" aria-hidden>
+            Ctrl K
+          </kbd>
         </button>
         <button
           type="button"
@@ -80,14 +84,15 @@ export function Topbar({ user, desk, pages }: Props) {
         <Bell {...desk} />
         <Popover.Root open={menu} onOpenChange={setMenu}>
           <div style={{ position: "relative" }}>
-            <Popover.Trigger className="profile" aria-label="قائمة الحساب">
+            <Popover.Trigger className="profile">
+              <i className="sr-only">قائمة الحساب: {user.name}</i>
               <Face name={user.name} presence={desk.presence} />
-              <span>{user.name}</span>
+              <span aria-hidden>{user.name}</span>
               <ChevronDown size={16} />
             </Popover.Trigger>
             <AnimatePresence>
               {menu && (
-                <Popover.Content asChild forceMount align="end" sideOffset={8}>
+                <Popover.Content asChild forceMount align="end" sideOffset={8} aria-label="قائمة الحساب">
                   <motion.div
                     className="menu wide"
                     style={{ position: "static" }}

@@ -5,11 +5,19 @@ import { wakeNeeds } from "../domain/needs";
 import { expireInvitations } from "../domain/people";
 import { openReports } from "../domain/reports";
 import { alertRenewals, closeRefused, startSubscriptions } from "../domain/subscriptions";
+import { checkBackups } from "./backups";
 
 /** `today` is a Cairo day. Only `pnpm job` ever passes another one, to see what a later day will bring. */
-type Job = { name: string; what: string; cron: string; run: (today?: string) => Promise<unknown>; quiet?: true };
+type Job = {
+  name: string;
+  what: string;
+  cron: string;
+  run: (today?: string) => Promise<unknown>;
+  quiet?: true;
+  onlyOnTime?: true;
+};
 
-/** Times are Cairo time. Each job must be safe to run twice: they also run whenever the worker starts. */
+/** Times are Cairo time. Each job must be safe to run twice: nearly all of them also run whenever the worker starts. */
 export const JOBS: Job[] = [
   { name: "invitations.expire", what: "الدعوات القديمة تنتهي", cron: "5 0 * * *", run: () => expireInvitations() },
   { name: "subscriptions.start", what: "الاشتراك يبدأ بعد 14 يوم", cron: "10 0 * * *", run: startSubscriptions },
@@ -18,6 +26,14 @@ export const JOBS: Job[] = [
   { name: "needs.wake", what: "التذكيرات والمؤجّل يرجعوا", cron: "* * * * *", run: () => wakeNeeds(), quiet: true },
   { name: "deals.quiet", what: "صفقات محدش كلّم أصحابها", cron: "5 9 * * *", run: remindQuietDeals },
   { name: "renewals.alert", what: "تنبيهات 30 و15 و7 أيام", cron: "0 9 * * *", run: alertRenewals },
+  // Not at the start: the first copy of a new server is still being made then.
+  {
+    name: "backups.check",
+    what: "النسخ الاحتياطي لسه شغال",
+    cron: "0 10 * * *",
+    run: () => checkBackups(),
+    onlyOnTime: true,
+  },
 ];
 
 export async function registerJobs(boss: PgBoss) {
@@ -29,7 +45,7 @@ export async function registerJobs(boss: PgBoss) {
       if (!job.quiet) console.log(`[worker] ${job.name}`, result ?? "done");
     });
     // The machine may have been off at midnight.
-    await boss.send(job.name);
+    if (!job.onlyOnTime) await boss.send(job.name);
   }
   return JOBS.length;
 }

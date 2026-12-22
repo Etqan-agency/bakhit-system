@@ -21,7 +21,8 @@ export const auth = betterAuth({
   rateLimit: {
     storage: "database",
     // Limits are per IP and the whole office shares one. The default of 3 per 10 seconds would lock people out at 9 a.m.
-    customRules: { "/sign-in/email": { window: 60, max: 30 } },
+    // The count only starts over after a quiet `window`, so a long one adds up a whole morning of people signing in.
+    customRules: { "/sign-in/email": { window: 20, max: 20 } },
   },
   // status and level are deliberately not exposed to sign-up: they come from column defaults,
   // and only server/domain/people.ts changes them.

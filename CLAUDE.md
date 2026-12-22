@@ -29,6 +29,11 @@ Internal CRM for one company. UI copy is polite Egyptian Arabic, RTL. Plan, phas
 - `src/ui/styles/system.css` and `tokens.css` are a faithful copy of the client's design system: do not edit them, add to `additions.css`. Colours only through tokens. Every new shared component also goes on `/design`.
 - Icons are components, so a server page cannot pass one to a client component as a prop. `typecheck` and `build` do not catch this: open the page.
 - Every page of the shell is listed in `src/lib/nav.ts` and starts with `requirePage(href)`.
+- `tests/rules.test.ts` guards BR-17, BR-19 and BR-20 over the source itself: a new domain function that writes without `recordEvent` fails until it is on its list with a reason, and so does a new reader of `employeeNotes`.
+- `src/proxy.ts` sets the Content-Security-Policy: an inline script or anything loaded from another domain is blocked. Everything the app needs is served by the app.
+- `e2e/accessibility.spec.ts` runs axe on every page in both themes. A new page goes on its list. An icon button needs a name, a pop-up panel an `aria-label`, the last column of a table `ActionsHead`.
+- Production is `Dockerfile` + `deploy/` and is run only through `deploy/crm`. The worker and scripts are bundled by `deploy/bundle.mjs`; `STANDALONE=1` belongs to that build alone, `next start` and the browser tests build without it. After changing anything in `deploy/backup`, rehearse a real restore with uploaded files: `cp -n` in that image silently copied nothing.
+- The sign-in limit counts per address, and only starts over after a quiet window. The browser tests give every sign-in its own address (`e2e/helpers.ts`).
 - A migration that has been applied is never edited; run `pnpm db:generate` for a new one.
 
 @AGENTS.md

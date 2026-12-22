@@ -47,7 +47,7 @@ export function Bell({ needs, unread, presence }: Props) {
       <AnimatePresence>
         {open && (
           <Popover.Portal forceMount>
-            <Popover.Content asChild forceMount align="end" sideOffset={8} collisionPadding={12}>
+            <Popover.Content asChild forceMount align="end" sideOffset={8} collisionPadding={12} aria-label="يحتاجك">
               <motion.div
                 className={styles.panel}
                 style={{ zIndex: 30 }}

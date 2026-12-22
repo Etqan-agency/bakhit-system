@@ -1,0 +1,12 @@
+# No access log: addresses in emails carry one-time links, and those do not belong in a file.
+# The certificate is asked for and renewed on its own, as long as the domain points at this server.
+{$DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+	# The live line has to arrive word by word, so it is not compressed.
+	@pages not path /api/live
+	encode @pages zstd gzip
+	reverse_proxy web:3000 {
+		# While a new version starts, a click waits a moment instead of failing.
+		lb_try_duration 15s
+	}
+}

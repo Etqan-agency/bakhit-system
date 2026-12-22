@@ -10,6 +10,9 @@ export const PNG = Buffer.from(
 );
 
 export async function signIn(page: Page, email: string, password = SEED_PASSWORD) {
+  // Everyone from an address of their own, as Caddy would report it: the limit on signing in counts per address.
+  const part = () => 1 + Math.floor(Math.random() * 250);
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.${part()}.${part()}.${part()}` });
   await page.goto("/login");
   await page.getByLabel("البريد الإلكتروني").fill(email);
   await page.getByLabel("كلمة المرور", { exact: true }).fill(password);

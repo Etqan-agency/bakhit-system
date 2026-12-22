@@ -6,7 +6,18 @@ import { daysBetween } from "@/lib/journey";
 import { days } from "@/lib/plural";
 import type { LeaveRow } from "@/server/domain/leaves";
 import { Dialog } from "@/ui/overlays";
-import { Avatar, Button, Chip, EmptyState, Field, IconButton, Input, Select, type Tone } from "@/ui/primitives";
+import {
+  ActionsHead,
+  Avatar,
+  Button,
+  Chip,
+  EmptyState,
+  Field,
+  IconButton,
+  Input,
+  Select,
+  type Tone,
+} from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import { endLeave, giveLeave } from "./actions";
 
@@ -128,7 +139,7 @@ export function Leaves({ rows }: { rows: LeaveRow[] }) {
           <th>الأيام</th>
           <th className="md">البديل</th>
           <th>الحالة</th>
-          <th aria-label="إجراءات" />
+          <ActionsHead />
         </tr>
       </thead>
       <tbody>

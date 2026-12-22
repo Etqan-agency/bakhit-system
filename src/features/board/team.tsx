@@ -12,7 +12,7 @@ import type { HeldWork, Mate } from "@/server/domain/team";
 import { Tabs } from "@/ui/interactive";
 import { Dialog, Drawer } from "@/ui/overlays";
 import { Face } from "@/ui/presence";
-import { Button, Chip, EmptyState, Field, Input, Skeleton } from "@/ui/primitives";
+import { ActionsHead, Button, Chip, EmptyState, Field, Input, Skeleton } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import { nudge, work } from "./actions";
 import styles from "./board.module.css";
@@ -195,7 +195,7 @@ export function LoadTable({ team }: { team: Mate[] }) {
             <th className="md">مهام</th>
             <th>متأخر</th>
             <th className="md">مشكلات</th>
-            <th aria-label="إجراءات" />
+            <ActionsHead />
           </tr>
         </thead>
         <tbody>

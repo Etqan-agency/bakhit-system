@@ -21,7 +21,7 @@ import type { MyTask, OperationsRow, TaskTarget } from "@/server/domain/operatio
 import type { ReportRow } from "@/server/domain/reports";
 import { Block, Tabs } from "@/ui/interactive";
 import { Dialog } from "@/ui/overlays";
-import { Button, Chip, EmptyState } from "@/ui/primitives";
+import { ActionsHead, Button, Chip, EmptyState } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import styles from "./operations.module.css";
 import { MyTasks, TaskForm } from "./tasks";
@@ -123,7 +123,7 @@ export function OperationsDesk({ tab: asked, tasks, reports, targets, templates,
                 <th className="md">الاشتراك</th>
                 <th>الشغل</th>
                 {tab !== "mine" && <th>{tab === "queue" ? "مستني من" : "المسؤول"}</th>}
-                {(tab === "queue" || people.length > 0) && <th aria-label="إجراءات" />}
+                {(tab === "queue" || people.length > 0) && <ActionsHead />}
               </tr>
             </thead>
             <tbody>

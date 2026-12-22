@@ -5,7 +5,7 @@ import { formatDay } from "@/lib/dates";
 import { FUNCTION, type JobFunction } from "@/lib/labels";
 import type { InvitationRow } from "@/server/domain/people";
 import { Dialog } from "@/ui/overlays";
-import { Button, Chip, EmptyState, Field, IconButton, Input, Select, type Tone } from "@/ui/primitives";
+import { ActionsHead, Button, Chip, EmptyState, Field, IconButton, Input, Select, type Tone } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import { invite, resend, revoke } from "./actions";
 import { FunctionChecks } from "./functions";
@@ -94,7 +94,7 @@ export function Invitations({ rows, manages }: { rows: InvitationRow[]; manages:
           <th className="md">القسم</th>
           <th className="md">اتبعتت</th>
           <th>الحالة</th>
-          <th aria-label="إجراءات" />
+          <ActionsHead />
         </tr>
       </thead>
       <tbody>

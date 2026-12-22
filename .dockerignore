@@ -1,0 +1,14 @@
+# Only what the image is built from. Nothing secret and nothing uploaded may ever get in.
+*
+!src
+!public
+!drizzle
+!scripts
+!worker
+!deploy/bundle.mjs
+!next.config.ts
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+**/.DS_Store

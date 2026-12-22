@@ -122,7 +122,9 @@ export function Shell({ user, desk, children }: { user: Actor; desk: Desk; child
               <Logo />
             </div>
           </div>
-          <div className="content" ref={content}>
+          {/* In the tab order, so a page without a single button still scrolls from the keyboard. */}
+          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls has to be reachable */}
+          <div className="content" ref={content} tabIndex={0}>
             {children}
           </div>
         </div>

@@ -6,7 +6,7 @@ import { FUNCTION, type JobFunction, LEVEL, type Level } from "@/lib/labels";
 import type { Member } from "@/server/domain/people";
 import { Menu } from "@/ui/menu";
 import { Dialog } from "@/ui/overlays";
-import { Avatar, Button, Chip, Field, Select } from "@/ui/primitives";
+import { ActionsHead, Avatar, Button, Chip, Field, Select } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import { disable, enable, update } from "./actions";
 import { FunctionChecks } from "./functions";
@@ -73,7 +73,7 @@ export function Members({ members, departments }: Props) {
             <th className="md">القسم</th>
             <th className="md">الوظائف</th>
             <th>الصلاحية</th>
-            <th aria-label="إجراءات" />
+            <ActionsHead />
           </tr>
         </thead>
         <tbody>

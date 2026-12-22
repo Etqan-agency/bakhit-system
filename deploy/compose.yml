@@ -1,0 +1,118 @@
+# The whole system on one server. Run it through ./deploy/crm, which reads deploy/.env.
+name: abdallah-crm
+
+x-app: &app
+  image: abdallah-crm:${VERSION:-latest}
+  restart: unless-stopped
+  environment: &env
+    DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD:?}@postgres:5432/crm
+    APP_URL: ${APP_URL:-https://${DOMAIN}}
+    AUTH_SECRET: ${AUTH_SECRET:?}
+    COMPANY_EMAIL_DOMAIN: ${COMPANY_EMAIL_DOMAIN:?}
+    SMTP_URL: ${SMTP_URL:?}
+    MAIL_FROM: ${MAIL_FROM:?}
+    LEADS_TOKEN: ${LEADS_TOKEN:-}
+  volumes: [storage:/storage]
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443", "${HTTPS_PORT:-443}:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificates. Losing them means asking for new ones, and those are limited per week.
+      - caddy:/data
+    depends_on:
+      web: { condition: service_healthy }
+    logging: *logging
+
+  web:
+    <<: *app
+    build:
+      context: ..
+      args: { VERSION: "${VERSION:-latest}" }
+    # Open pages keep a live line, so it is told to stop and not waited for longer than this.
+    stop_grace_period: 10s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+      retries: 3
+
+  worker:
+    <<: *app
+    command: ["node", "--enable-source-maps", "dist/worker.mjs"]
+    environment:
+      <<: *env
+      BACKUP_DIR: /backups
+    volumes: ["storage:/storage", "./backups:/backups:ro"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Runs before every start and stops. If it fails, nothing new starts.
+  migrate:
+    <<: *app
+    command: ["node", "dist/migrate.mjs"]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: crm
+    volumes: [pgdata:/var/lib/postgresql/data]
+    shm_size: 256mb
+    # No port is open to the outside.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm -d crm -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+      start_interval: 1s
+      retries: 10
+    logging: *logging
+
+  backup:
+    build: ./backup
+    image: abdallah-crm-backup
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: crm
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      PGDATABASE: crm
+      PGOPTIONS: -c client_min_messages=warning
+      TZ: Africa/Cairo
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+      # A second copy outside the server: any S3-compatible storage. Off while BUCKET is empty.
+      BUCKET: ${BACKUP_S3_BUCKET:-}
+      RCLONE_LOG_LEVEL: ERROR
+      RCLONE_CONFIG_AWAY_TYPE: s3
+      RCLONE_CONFIG_AWAY_PROVIDER: Other
+      RCLONE_CONFIG_AWAY_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      RCLONE_CONFIG_AWAY_REGION: ${BACKUP_S3_REGION:-auto}
+      RCLONE_CONFIG_AWAY_ACCESS_KEY_ID: ${BACKUP_S3_KEY:-}
+      RCLONE_CONFIG_AWAY_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET:-}
+    volumes: ["storage:/storage", "./backups:/backups"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging: *logging
+
+volumes:
+  pgdata:
+  storage:
+  caddy:

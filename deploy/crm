@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Everything the server needs, in one place. `./deploy/crm` alone prints the list.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+if docker compose version > /dev/null 2>&1; then compose=(docker compose); else compose=(docker-compose); fi
+VERSION=$(git rev-parse --short=12 HEAD 2> /dev/null || echo latest)
+export VERSION
+dc() { "${compose[@]}" "$@"; }
+# Without its own empty input it would swallow the answer to the next question.
+in_backup() { dc exec -T backup "$@" < /dev/null; }
+need_env() { [ -f .env ] || { echo "مفيش إعدادات لسه. ابدأ بـ: ./deploy/crm init"; exit 1; }; }
+sure() { local a; read -r -p "$1 اكتب نعم: " a; [ "$a" = "نعم" ] || { echo "مفيش حاجة اتغيّرت."; exit 1; }; }
+secret() { openssl rand -hex "$1"; }
+
+case "${1:-}" in
+  init)
+    [ ! -f .env ] || { echo "الإعدادات موجودة في deploy/.env. عدّلها هناك."; exit 1; }
+    read -r -p "الدومين (زي crm.example.com): " domain
+    read -r -p "دومين بريد الشركة (زي example.com): " mail_domain
+    read -r -p "رابط خدمة البريد SMTP: " smtp
+    read -r -p "البريد اللي الرسايل تتبعت منه: " from
+    umask 077
+    cat > .env << END
+DOMAIN='$domain'
+COMPANY_EMAIL_DOMAIN='$mail_domain'
+SMTP_URL='$smtp'
+MAIL_FROM='CRM عبدالله بخيت <$from>'
+POSTGRES_PASSWORD='$(secret 24)'
+AUTH_SECRET='$(secret 32)'
+LEADS_TOKEN='$(secret 24)'
+BACKUP_S3_BUCKET=
+BACKUP_S3_ENDPOINT=
+BACKUP_S3_KEY=
+BACKUP_S3_SECRET=
+END
+    echo "اتحفظت في deploy/.env. خد منها نسخة في مكان آمن بره السيرفر."
+    ;;
+  up)
+    need_env
+    mkdir -p backups
+    dc build
+    dc up -d --wait --remove-orphans
+    echo "السيستم شغال."
+    ;;
+  update)
+    need_env
+    # The way back, in case the new version changes the data badly.
+    in_backup backup.sh "before-update-$(date +%F-%H%M)"
+    git pull --ff-only
+    exec ./crm up
+    ;;
+  setup)
+    need_env
+    shift
+    dc run --rm --no-deps web node dist/setup.mjs "$@"
+    ;;
+  status) need_env; dc ps -a ;;
+  logs) need_env; shift; dc logs --tail 200 -f "$@" ;;
+  down) need_env; dc down ;;
+  backup) need_env; in_backup backup.sh "manual-$(date +%F-%H%M)" ;;
+  backups) ls -lht backups/*.dump ;;
+  rehearse) need_env; shift; in_backup rehearse.sh "$@" ;;
+  restore)
+    need_env
+    [ -n "${2:-}" ] || { echo "اختار نسخة من: ./deploy/crm backups"; exit 1; }
+    # Fails here, with everything still running, if this backup is no good.
+    in_backup rehearse.sh "$2"
+    sure "الداتا الحالية هتتبدّل بالنسخة دي، والسيستم هيقف شوية."
+    in_backup backup.sh "before-restore-$(date +%F-%H%M)"
+    dc stop web worker
+    in_backup restore.sh "$2" crm
+    in_backup sh -c 'rclone copy /backups/files /storage --size-only && chown -R 1000:1000 /storage'
+    # Also brings an older backup up to the tables of this version.
+    dc up -d --wait
+    echo "رجعت. النسخة اللي كانت شغالة قبلها محفوظة باسم before-restore."
+    ;;
+  *)
+    cat << 'END'
+./deploy/crm init                  الإعدادات لأول مرة
+./deploy/crm up                    شغّل السيستم (أو طبّق تعديل في الإعدادات)
+./deploy/crm setup <بريد> <اسم>    حساب المدير العام، مرة واحدة بس
+./deploy/crm update                آخر نسخة من GitHub، وقبلها نسخة احتياطية
+./deploy/crm status | logs [web]   شغال ولا لأ، وبيقول إيه
+./deploy/crm backup | backups      خد نسخة دلوقتي، أو شوف الموجود
+./deploy/crm rehearse [نسخة]       اتأكد إن النسخة بترجع، من غير ما تلمس الداتا
+./deploy/crm restore <نسخة>        رجّع نسخة مكان الداتا الحالية
+./deploy/crm down                  وقّف (الداتا بتفضل)
+END
+    ;;
+esac
