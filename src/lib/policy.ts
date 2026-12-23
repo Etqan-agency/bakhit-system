@@ -12,6 +12,8 @@ export type Actor = {
   level: Level;
   departmentId: string | null;
   functions: JobFunction[];
+  /** signs in with a code from their phone as well */
+  twoFactor?: boolean;
   /** colleagues on leave today who named this person their substitute: their customers are theirs too, meanwhile */
   covers?: string[];
 };

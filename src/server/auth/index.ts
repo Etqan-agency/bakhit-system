@@ -1,11 +1,15 @@
+import { randomInt } from "node:crypto";
 import { APIError, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { haveIBeenPwned } from "better-auth/plugins/haveibeenpwned";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import { eq } from "drizzle-orm";
+import { BACKUP_DIGITS } from "@/lib/two-factor";
 import { db } from "../db";
-import { accounts, rateLimits, sessions, users, verifications } from "../db/schema";
+import { accounts, rateLimits, sessions, twoFactors, users, verifications } from "../db/schema";
 import { acceptInvitation } from "../domain/people";
+import { passwordReset, twoFactorTurned } from "../domain/security";
 import { env } from "../env";
 import { sendLetter } from "../mail";
 
@@ -15,14 +19,22 @@ export const auth = betterAuth({
   secret: env.AUTH_SECRET,
   database: drizzleAdapter(db, {
     provider: "pg",
-    schema: { user: users, session: sessions, account: accounts, verification: verifications, rateLimit: rateLimits },
+    schema: {
+      user: users,
+      session: sessions,
+      account: accounts,
+      verification: verifications,
+      rateLimit: rateLimits,
+      twoFactor: twoFactors,
+    },
   }),
   advanced: { database: { generateId: "uuid" } },
   rateLimit: {
     storage: "database",
     // Limits are per IP and the whole office shares one. The default of 3 per 10 seconds would lock people out at 9 a.m.
     // The count only starts over after a quiet `window`, so a long one adds up a whole morning of people signing in.
-    customRules: { "/sign-in/email": { window: 20, max: 20 } },
+    // Guessing codes is stopped per person by the two-factor plugin: 5 tries each time, 10 in a row lock it for a while.
+    customRules: { "/sign-in/email": { window: 20, max: 20 }, "/two-factor/*": { window: 20, max: 20 } },
   },
   // status and level are deliberately not exposed to sign-up: they come from column defaults,
   // and only server/domain/people.ts changes them.
@@ -31,6 +43,9 @@ export const auth = betterAuth({
     minPasswordLength: 8,
     requireEmailVerification: true,
     revokeSessionsOnPasswordReset: true,
+    onPasswordReset: async ({ user }) => {
+      await passwordReset(user.id);
+    },
     sendResetPassword: ({ user, url }) =>
       sendLetter({
         to: user.email,
@@ -59,6 +74,15 @@ export const auth = betterAuth({
     afterEmailVerification: (user) => acceptInvitation(user.id),
   },
   databaseHooks: {
+    user: {
+      update: {
+        // These two change the person only when they turn it on or off.
+        after: async (user, ctx) => {
+          if (ctx?.path === "/two-factor/verify-totp") await twoFactorTurned(user.id, true);
+          if (ctx?.path === "/two-factor/disable") await twoFactorTurned(user.id, false);
+        },
+      },
+    },
     session: {
       create: {
         before: async (session) => {
@@ -70,5 +94,17 @@ export const auth = betterAuth({
       },
     },
   },
-  plugins: [haveIBeenPwned(), nextCookies()],
+  plugins: [
+    haveIBeenPwned(),
+    twoFactor({
+      // What the authenticator app shows. Not every one of them writes Arabic well.
+      issuer: "Abdallah Bakhit CRM",
+      backupCodeOptions: {
+        // Digits, so they are typed in the same field as the app's, from any keyboard.
+        customBackupCodesGenerate: () =>
+          Array.from({ length: 10 }, () => String(randomInt(10 ** BACKUP_DIGITS)).padStart(BACKUP_DIGITS, "0")),
+      },
+    }),
+    nextCookies(),
+  ],
 });

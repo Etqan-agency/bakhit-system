@@ -29,14 +29,32 @@ export async function actorOf(userId: string): Promise<Actor | null> {
   if (!user) return null;
   const { id, name, email, status, level, departmentId } = user;
   const covers = standIns.filter((s) => s.substituteId === id).map((s) => s.userId);
-  return { id, name, email, status, level, departmentId, functions: functions.map((f) => f.function), covers };
+  return {
+    id,
+    name,
+    email,
+    status,
+    level,
+    departmentId,
+    functions: functions.map((f) => f.function),
+    covers,
+    twoFactor: user.twoFactorEnabled,
+  };
 }
 
 /** Everyone who works here, and whoever used to. An applicant who was turned down was never one of them. */
 export async function listMembers(actor: Actor) {
   assertCan(actor, "team.read");
   const rows = await db.query.users.findMany({
-    columns: { id: true, name: true, email: true, level: true, departmentId: true, status: true },
+    columns: {
+      id: true,
+      name: true,
+      email: true,
+      level: true,
+      departmentId: true,
+      status: true,
+      twoFactorEnabled: true,
+    },
     where: and(
       ne(users.status, "pending"),
       isNotNull(users.approvedAt),

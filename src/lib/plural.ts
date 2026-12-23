@@ -24,4 +24,7 @@ export const renewals = (n: number) => counted(n, ["تجديد واحد", "تج�
 export const reports = (n: number) => counted(n, ["تقرير واحد", "تقريرين", "تقارير", "تقرير"]);
 export const waiting = (n: number) => counted(n, ["ملاحظة واحدة", "ملاحظتين", "ملاحظات", "ملاحظة"]);
 export const things = (n: number) => counted(n, ["حاجة واحدة", "حاجتين", "حاجات", "حاجة"]);
+export const codes = (n: number) =>
+  counted(n, ["كود احتياطي واحد", "كودين احتياطيين", "أكواد احتياطية", "كود احتياطي"]);
+export const devices = (n: number) => counted(n, ["جهاز واحد", "جهازين", "أجهزة", "جهاز"]);
 export const employees = (n: number) => counted(n, ["موظف واحد", "موظفين", "موظفين", "موظف"]);

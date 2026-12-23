@@ -145,6 +145,8 @@ describe("BR-20: every important change is in the history", () => {
     ...Object.fromEntries(
       ["setPresence", "setPrefs", "saveView", "removeView", "remindQuietDeals"].map((f) => [f, "own"]),
     ),
+    // Which devices are trusted and signed in is each one's own; what they were trusted for is recorded.
+    ...Object.fromEntries(["forgetDevices", "endOtherSessions"].map((f) => [f, "own"])),
     // BR-22: `tell`, which both of them end with, writes it down.
     ...Object.fromEntries(["correctShift", "removeShift"].map((f) => [f, "tell"])),
     // BR-21: a clock is a record itself. Changing one afterwards is what gets written down.

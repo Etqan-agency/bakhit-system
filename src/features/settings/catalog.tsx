@@ -1,15 +1,17 @@
 "use client";
-import { ArrowDown, ArrowUp, Check, Pencil, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Pencil, Plus, ShieldCheck } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { type FormEvent, useState } from "react";
 import { CATALOG, type CatalogName } from "@/lib/catalog";
 import { counted } from "@/lib/plural";
+import { TWO_FACTOR_FOR, type TwoFactorFor } from "@/lib/two-factor";
 import type { Entry } from "@/server/domain/catalog";
-import { Switch } from "@/ui/interactive";
+import { Keys, Switch } from "@/ui/interactive";
 import { spring } from "@/ui/motion";
+import { Dialog } from "@/ui/overlays";
 import { Button, IconButton, Input } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
-import { add, followUp, move, rename, turn } from "./actions";
+import { add, followUp, move, rename, turn, twoFactorRule } from "./actions";
 import styles from "./settings.module.css";
 
 const months = (n: number) => counted(n, ["شهر", "شهرين", "شهور", "شهر"]);
@@ -134,6 +136,52 @@ export function CatalogList({ list, entries }: { list: CatalogName; entries: Ent
         </Button>
       </form>
     </section>
+  );
+}
+
+/** Who has to sign in with a code as well */
+export function TwoFactorRule({ value }: { value: TwoFactorFor }) {
+  const { run, busy, toast } = useRun();
+  const [asked, setAsked] = useState<TwoFactorFor | null>(null);
+  const save = (next: TwoFactorFor) =>
+    run(
+      () => twoFactorRule(next),
+      () => {
+        setAsked(null);
+        toast("اتحفظت");
+      },
+    );
+  return (
+    <>
+      <Keys
+        label="الدخول بخطوتين إجباري على"
+        value={value}
+        // Making it compulsory stops people in the middle of their work.
+        onChange={(next) => (next === "nobody" ? save(next) : next !== value && setAsked(next))}
+        options={Object.entries(TWO_FACTOR_FOR) as [TwoFactorFor, string][]}
+      />
+      <Dialog
+        open={asked !== null}
+        onOpenChange={() => setAsked(null)}
+        icon={ShieldCheck}
+        width={480}
+        title="تخلّيه إجباري؟"
+        footer={
+          <>
+            <Button onClick={() => setAsked(null)}>إلغاء</Button>
+            <span className="gap" />
+            <Button primary disabled={busy} onClick={() => asked && save(asked)}>
+              خلّيه إجباري
+            </Button>
+          </>
+        }
+      >
+        <p className="body">
+          {asked === "managers" ? "كل مدير" : "كل موظف"} مش مشغّله هيقف شغله دلوقتي لحد ما ينزّل تطبيق الأكواد على موبايله
+          ويشغّله، وإنت كمان لو لسه ما شغّلتوش. بلّغهم الأول.
+        </p>
+      </Dialog>
+    </>
   );
 }
 

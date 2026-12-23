@@ -1,9 +1,10 @@
 "use client";
-import { Check, ChevronDown, Compass, LogOut, Moon, Plus, Search, Sun } from "lucide-react";
+import { Check, ChevronDown, Compass, LogOut, Moon, Plus, Search, ShieldCheck, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { usePathname } from "next/navigation";
 import { Popover } from "radix-ui";
 import { useEffect, useState } from "react";
+import { SecurityDialog } from "@/features/auth/security";
 import { prefs as savePrefs } from "@/features/board/actions";
 import { presence as savePresence } from "@/features/needs/actions";
 import { Bell } from "@/features/needs/bell";
@@ -43,6 +44,7 @@ export function Topbar({ user, desk, pages, leaving, signOut }: Props) {
   const { size, setSize, theme, toggleTheme } = usePreferences();
   const [menu, setMenu] = useState(false);
   const [tour, setTour] = useState(false);
+  const [security, setSecurity] = useState(false);
   // The first day at work opens with it, once the page has settled.
   const fresh = usePathname() === "/board" && desk.prefs.tourDone !== true;
   useEffect(() => {
@@ -150,6 +152,16 @@ export function Topbar({ user, desk, pages, leaving, signOut }: Props) {
                       type="button"
                       onClick={() => {
                         setMenu(false);
+                        setSecurity(true);
+                      }}
+                    >
+                      <ShieldCheck size={17} />
+                      الأمان
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenu(false);
                         setTour(true);
                       }}
                     >
@@ -175,6 +187,7 @@ export function Topbar({ user, desk, pages, leaving, signOut }: Props) {
       </motion.div>
       <Palette {...palette} pages={pages} />
       <Quick {...quick} />
+      <SecurityDialog open={security} close={() => setSecurity(false)} />
       <Tour open={tour} close={endTour} />
     </>
   );

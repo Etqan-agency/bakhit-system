@@ -2,3 +2,8 @@
 .email {
   overflow-wrap: anywhere;
 }
+.secured {
+  margin-inline-start: 5px;
+  vertical-align: -2px;
+  color: var(--data);
+}

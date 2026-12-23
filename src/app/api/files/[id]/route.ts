@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { currentUser } from "@/server/auth/session";
+import { activeUser } from "@/server/auth/session";
 import { findFile, opensInBrowser } from "@/server/domain/files";
 import { read } from "@/server/storage";
 
 export async function GET(_: Request, { params }: RouteContext<"/api/files/[id]">) {
-  const user = await currentUser();
-  if (user?.status !== "active") return new Response(null, { status: 401 });
+  const user = await activeUser();
+  if (!user) return new Response(null, { status: 401 });
   const id = z.uuid().safeParse((await params).id);
   const file = id.success ? await findFile(user, id.data) : null;
   if (!file) return new Response(null, { status: 404 });

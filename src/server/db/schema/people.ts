@@ -26,7 +26,7 @@ export const departments = pgTable("departments", {
 
 export type UserPrefs = { morningSummary?: boolean; tourDone?: boolean };
 
-/** `users`, `sessions`, `accounts` and `verifications` are read and written by Better Auth. */
+/** `users`, `sessions`, `accounts`, `verifications` and `two_factors` are read and written by Better Auth. */
 export const users = pgTable(
   "users",
   {
@@ -34,6 +34,7 @@ export const users = pgTable(
     name: text().notNull(),
     email: text().notNull().unique(),
     emailVerified: boolean().notNull().default(false),
+    twoFactorEnabled: boolean().notNull().default(false),
     image: text(),
     status: userStatus().notNull().default("pending"),
     level: userLevel().notNull().default("employee"),
@@ -99,6 +100,21 @@ export const verifications = pgTable(
   },
   (t) => [index().on(t.identifier)],
 );
+
+/** The secret of somebody's authenticator app and their backup codes, both encrypted with AUTH_SECRET. */
+export const twoFactors = pgTable("two_factors", {
+  id: id(),
+  userId: uuid()
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: "cascade" }),
+  secret: text().notNull(),
+  backupCodes: text().notNull(),
+  /** false until the first right code: only then does signing in ask for one */
+  verified: boolean().notNull().default(false),
+  failedVerificationCount: integer().notNull().default(0),
+  lockedUntil: ts(),
+});
 
 /** Better Auth's rate limiter, kept in Postgres so limits survive restarts. */
 export const rateLimits = pgTable("rate_limits", {

@@ -2,7 +2,12 @@
 import { build } from "esbuild";
 
 await build({
-  entryPoints: { worker: "worker/index.ts", migrate: "scripts/migrate.ts", setup: "scripts/setup.ts" },
+  entryPoints: {
+    worker: "worker/index.ts",
+    migrate: "scripts/migrate.ts",
+    setup: "scripts/setup.ts",
+    unlock: "scripts/unlock.ts",
+  },
   outdir: "dist",
   outExtension: { ".js": ".mjs" },
   bundle: true,

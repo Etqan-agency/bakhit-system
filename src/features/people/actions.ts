@@ -14,6 +14,7 @@ import {
   invite as sendInvite,
   updateMember,
 } from "@/server/domain/people";
+import { resetTwoFactor } from "@/server/domain/security";
 
 const functions = z.array(z.enum(Object.keys(FUNCTION) as [JobFunction, ...JobFunction[]]));
 const atLeastOne = functions.min(1, "اختار وظيفة واحدة على الأقل.");
@@ -40,6 +41,7 @@ export const update = change(
 );
 export const disable = change(z.uuid(), disableMember);
 export const enable = change(z.uuid(), enableMember);
+export const forgetPhone = change(z.uuid(), resetTwoFactor);
 
 /** Both answer whether the letter really left: the invitation stands either way. */
 export const invite = action(

@@ -1,4 +1,4 @@
-import { currentUser } from "@/server/auth/session";
+import { activeUser } from "@/server/auth/session";
 import { readersOf } from "@/server/domain/chat";
 import { subscribe } from "@/server/live";
 
@@ -10,8 +10,8 @@ const LASTS = 10 * 60_000;
 
 /** One open line per browser. It only ever says which kind of thing changed. */
 export async function GET(request: Request) {
-  const actor = await currentUser();
-  if (actor?.status !== "active") return new Response(null, { status: 401 });
+  const actor = await activeUser();
+  if (!actor) return new Response(null, { status: 401 });
   const since = Number(new URL(request.url).searchParams.get("since")) || 0;
   const text = new TextEncoder();
   let stop = () => {};

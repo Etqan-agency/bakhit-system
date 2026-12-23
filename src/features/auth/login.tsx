@@ -1,14 +1,16 @@
 "use client";
-import { MailCheck } from "lucide-react";
+import { MailCheck, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useState } from "react";
-import type { Landing } from "@/app/api/landing/route";
+import { readCode } from "@/lib/two-factor";
 import { Keys, Switch } from "@/ui/interactive";
 import { Button, Field, Input, Pit } from "@/ui/primitives";
 import { AuthCard } from "./auth-card";
-import { authClient, authMessage } from "./client";
+import { authClient, authMessage, mustStartOver } from "./client";
+import { enter } from "./enter";
+import { CodeInput } from "./two-factor";
 
-type View = "login" | "join" | "forgot" | "sent";
+type View = "login" | "join" | "forgot" | "sent" | "code";
 
 export function PasswordInput({ isNew, label = "كلمة المرور" }: { isNew?: boolean; label?: string }) {
   const [visible, setVisible] = useState(false);
@@ -50,9 +52,36 @@ export function Login({ returning, notice, invited }: Props) {
   const [remember, setRemember] = useState(true);
   const [sentTo, setSentTo] = useState("");
 
+  const [trust, setTrust] = useState(false);
+
   const show = (next: View) => {
     setError("");
     setView(next);
+  };
+
+  /** The second step, for whoever turned it on */
+  const confirm = async (e: FormEvent<HTMLFormElement>, leave: (sections: number) => Promise<void>) => {
+    e.preventDefault();
+    const typed = readCode(String(new FormData(e.currentTarget).get("code")));
+    if (!typed) return setError("اكتب الـ 6 أرقام اللي في التطبيق، أو كود احتياطي من 8 أرقام.");
+    setBusy(true);
+    setError("");
+    try {
+      const input = { code: typed.code, trustDevice: trust };
+      const { error } =
+        typed.kind === "app"
+          ? await authClient.twoFactor.verifyTotp(input)
+          : await authClient.twoFactor.verifyBackupCode(input);
+      if (error) {
+        if (mustStartOver(error)) setView("login");
+        return setError(authMessage(error));
+      }
+      await enter(router, leave);
+    } catch {
+      setError("مفيش اتصال بالسيرفر. اتأكد من النت وجرّب تاني.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const submit = async (e: FormEvent<HTMLFormElement>, leave: (sections: number) => Promise<void>) => {
@@ -63,7 +92,7 @@ export function Login({ returning, notice, invited }: Props) {
     setBusy(true);
     setError("");
     try {
-      const { error } =
+      const { data: answer, error } =
         view === "login"
           ? await authClient.signIn.email({ email, password, rememberMe: remember, callbackURL: "/login" })
           : view === "join"
@@ -79,10 +108,8 @@ export function Login({ returning, notice, invited }: Props) {
         setSentTo(email);
         return setView("sent");
       }
-      const next: Landing = await fetch("/api/landing").then((r) => r.json());
-      router.prefetch(next.path);
-      await leave(next.sections);
-      router.replace(next.path);
+      if (answer && "twoFactorRedirect" in answer) return setView("code");
+      await enter(router, leave);
     } catch {
       setError("مفيش اتصال بالسيرفر. اتأكد من النت وجرّب تاني.");
     } finally {
@@ -107,6 +134,30 @@ export function Login({ returning, notice, invited }: Props) {
                 رجوع لتسجيل الدخول
               </Button>
             </>
+          );
+        }
+        if (view === "code") {
+          return (
+            <form key={view} className="stack" style={{ gap: 14 }} onSubmit={(e) => confirm(e, leave)}>
+              <div className="row">
+                <Pit icon={ShieldCheck} />
+                <h1>الخطوة التانية</h1>
+              </div>
+              <p className="muted">
+                افتح تطبيق الأكواد على موبايلك واكتب الكود. ولو موبايلك مش معاك، اكتب كود احتياطي.
+              </p>
+              <CodeInput label="الكود" />
+              <span className="row muted">
+                <Switch checked={trust} onChange={setTrust} label="ما تسألنيش على الجهاز ده 30 يوم" />
+                ما تسألنيش على الجهاز ده 30 يوم
+              </span>
+              <FormError>{error}</FormError>
+              <Button type="submit" primary wide disabled={busy}>
+                دخول
+              </Button>
+              <Button onClick={() => show("login")}>رجوع</Button>
+              <small>ضاع الموبايل والأكواد؟ مديرك يقدر يصفّرها من «الموظفين».</small>
+            </form>
           );
         }
         return (

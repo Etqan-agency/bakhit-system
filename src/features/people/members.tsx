@@ -1,5 +1,5 @@
 "use client";
-import { Pencil, Share2, UserCheck, UserX } from "lucide-react";
+import { Pencil, Share2, ShieldCheck, ShieldOff, UserCheck, UserX } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { ShareDialog } from "@/features/board/share-dialog";
 import { FUNCTION, type JobFunction, LEVEL, type Level } from "@/lib/labels";
@@ -8,12 +8,12 @@ import { Menu } from "@/ui/menu";
 import { Dialog } from "@/ui/overlays";
 import { ActionsHead, Avatar, Button, Chip, Field, Select } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
-import { disable, enable, update } from "./actions";
+import { disable, enable, forgetPhone, update } from "./actions";
 import { FunctionChecks } from "./functions";
 import styles from "./people.module.css";
 
 type Props = { members: Member[]; departments: { id: string; name: string }[] };
-type Open = { kind: "edit" | "share" | "disable"; person: Member };
+type Open = { kind: "edit" | "share" | "disable" | "phone"; person: Member };
 
 export function Members({ members, departments }: Props) {
   const { run, busy, toast } = useRun();
@@ -61,6 +61,15 @@ export function Members({ members, departments }: Props) {
             },
           },
           { label: "وزّع شغله", icon: Share2, onSelect: () => setOpen({ kind: "share", person: m }) },
+          ...(m.twoFactorEnabled
+            ? [
+                {
+                  label: "صفّر الدخول بخطوتين",
+                  icon: ShieldOff,
+                  onSelect: () => setOpen({ kind: "phone" as const, person: m }),
+                },
+              ]
+            : []),
           { label: "وقّف الحساب", icon: UserX, onSelect: () => setOpen({ kind: "disable", person: m }) },
         ];
 
@@ -83,7 +92,12 @@ export function Members({ members, departments }: Props) {
                 <span className="row">
                   <Avatar name={m.name} />
                   <span className="duo">
-                    <strong>{m.name}</strong>
+                    <strong>
+                      {m.name}
+                      {m.twoFactorEnabled && (
+                        <ShieldCheck className={styles.secured} size={14} role="img" aria-label="بيدخل بخطوتين" />
+                      )}
+                    </strong>
                     <small>
                       <bdi className={styles.email}>{m.email}</bdi>
                     </small>
@@ -170,6 +184,33 @@ export function Members({ members, departments }: Props) {
         }
       >
         <p className="body">هيخرج من السيستم فورًا ومش هيقدر يدخل. كل اللي عمله بيفضل متسجّل، وتقدر ترجّعه في أي وقت.</p>
+      </Dialog>
+      <Dialog
+        open={open?.kind === "phone"}
+        onOpenChange={close}
+        icon={ShieldOff}
+        width={480}
+        title={`صفّر الدخول بخطوتين لـ ${person?.name ?? ""}`}
+        footer={
+          <>
+            <Button onClick={close}>إلغاء</Button>
+            <span className="gap" />
+            <Button
+              primary
+              disabled={busy}
+              onClick={() =>
+                person && run(() => forgetPhone(person.id), finish(`${person.name} يقدر يدخل بكلمة المرور`))
+              }
+            >
+              صفّره
+            </Button>
+          </>
+        }
+      >
+        <p className="body">
+          للي موبايله وأكواده الاحتياطية ضاعوا. اتأكد إن الطلب منه هو. هيخرج من كل الأجهزة، ويدخل بكلمة المرور بس لحد ما
+          يشغّله تاني.
+        </p>
       </Dialog>
       <ShareDialog
         open={open?.kind === "share"}

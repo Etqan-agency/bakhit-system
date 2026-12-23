@@ -1,0 +1,49 @@
+.code {
+  letter-spacing: 0.2em;
+  font-family: var(--font-num);
+  font-size: 16px;
+}
+/* Always dark on white: many cameras do not read it the other way round. */
+.picture {
+  justify-self: center;
+  width: 184px;
+  border-radius: var(--r);
+  background: #fff;
+  fill: #000;
+  shape-rendering: crispedges;
+}
+/* Nobody can point a phone at its own screen. */
+@media not (pointer: coarse) {
+  .phone {
+    display: none;
+  }
+}
+.byHand {
+  font-size: 12.5px;
+}
+.byHand summary {
+  color: var(--data);
+  font-weight: 600;
+  cursor: pointer;
+}
+.byHand code {
+  display: block;
+  margin-top: 6px;
+  padding: 9px 12px;
+  border-radius: var(--r);
+  background: var(--fill);
+  font-size: 13px;
+  user-select: all;
+}
+.codes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px 16px;
+  padding: 12px;
+  border-radius: var(--r);
+  background: var(--fill);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  user-select: text;
+}

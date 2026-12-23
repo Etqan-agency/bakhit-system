@@ -37,6 +37,7 @@ Internal CRM for one company. UI copy is polite Egyptian Arabic, RTL. Plan, phas
 - `src/proxy.ts` sets the Content-Security-Policy: an inline script or anything loaded from another domain is blocked. Everything the app needs is served by the app.
 - `e2e/accessibility.spec.ts` runs axe on every page in both themes. A new page goes on its list. An icon button needs a name, a pop-up panel an `aria-label`, the last column of a table `ActionsHead`.
 - Production is `Dockerfile` + `deploy/` and is run only through `deploy/crm`. The worker and scripts are bundled by `deploy/bundle.mjs`; `STANDALONE=1` belongs to that build alone, `next start` and the browser tests build without it. After changing anything in `deploy/backup`, rehearse a real restore with uploaded files: `cp -n` in that image silently copied nothing.
+- Two-step sign-in (`security.ts`, BR-28, BR-29) is Better Auth's `twoFactor` plugin. Codes are checked, counted and locked by the plugin; never compare one yourself. A page asks `requireUser`, everything else (`action`, uploads, `/api/*`) asks `activeUser`: both hold back whoever still has to set it up. `currentUser` does not, so it is only for the sign-in pages. Secrets are encrypted with `AUTH_SECRET`: after changing it, nobody's codes work until `deploy/crm unlock --all`.
 - The sign-in limit counts per address, and only starts over after a quiet window. The browser tests give every sign-in its own address (`e2e/helpers.ts`).
 - A migration that has been applied is never edited; run `pnpm db:generate` for a new one.
 

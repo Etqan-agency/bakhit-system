@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { Actor } from "@/lib/policy";
-import { currentUser } from "./auth/session";
+import { activeUser } from "./auth/session";
 import { MAX_FILE_BYTES, type Upload } from "./domain/files";
 import { DomainError } from "./errors";
 
@@ -26,8 +26,8 @@ export async function acceptUpload(
   params: Promise<{ id: string }>,
   run: (actor: Actor, id: string, upload: Upload, form: FormData) => Promise<void>,
 ) {
-  const user = await currentUser();
-  if (user?.status !== "active") return refuse("سجّل دخولك الأول.", 401);
+  const user = await activeUser();
+  if (!user) return refuse("سجّل دخولك الأول.", 401);
   const id = z.uuid().safeParse((await params).id);
   if (!id.success) return refuse("المكان ده مش موجود.", 404);
   // The form around the file adds a little.

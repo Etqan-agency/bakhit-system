@@ -1,14 +1,14 @@
 import { formatDay } from "@/lib/dates";
 import { can } from "@/lib/policy";
 import { askedWeek, cairoTime } from "@/lib/time";
-import { currentUser } from "@/server/auth/session";
+import { activeUser } from "@/server/auth/session";
 import { teamWeek } from "@/server/domain/time";
 import { DAY, sheetResponse } from "@/server/sheet";
 
 /** A line for each person and day of one week, with the hours as a number that adds up */
 export async function GET(request: Request) {
-  const user = await currentUser();
-  if (user?.status !== "active") return new Response(null, { status: 401 });
+  const user = await activeUser();
+  if (!user) return new Response(null, { status: 401 });
   if (!can(user, "time.team")) return new Response(null, { status: 404 });
   const sunday = askedWeek(new URL(request.url).searchParams.get("week"));
   const { people } = await teamWeek(user, sunday);

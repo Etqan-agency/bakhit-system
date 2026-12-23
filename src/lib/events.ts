@@ -27,6 +27,10 @@ export type EventData = {
   };
   "user.disabled": { userId: string; name: string };
   "user.enabled": { userId: string; name: string };
+  "user.two_factor_on": { userId: string; name: string };
+  "user.two_factor_off": { userId: string; name: string };
+  /** by a manager, or from the server when `actorId` is null */
+  "user.two_factor_reset": { userId: string; name: string };
   "user.invited": { name: string; email: string };
   "invitation.revoked": { name: string; email: string };
   "leave.added": { userId: string; name: string; startsOn: string; endsOn: string; substitute: string | null };
@@ -120,6 +124,9 @@ const sentences: { [K in EventType]: (d: EventData[K]) => string } = {
       .join("، ")}`,
   "user.disabled": (d) => `وقّف حساب ${d.name}`,
   "user.enabled": (d) => `رجّع حساب ${d.name}`,
+  "user.two_factor_on": () => "شغّل الدخول بخطوتين لحسابه",
+  "user.two_factor_off": () => "وقّف الدخول بخطوتين لحسابه",
+  "user.two_factor_reset": (d) => `صفّر الدخول بخطوتين لـ ${d.name}`,
   "user.invited": (d) => `دعا ${d.name} (${d.email})`,
   "invitation.revoked": (d) => `لغى دعوة ${d.name}`,
   "leave.added": (d) => `سجّل إجازة ${d.name} ${term(d)}${d.substitute ? `، والبديل ${d.substitute}` : ""}`,

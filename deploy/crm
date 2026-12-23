@@ -55,6 +55,11 @@ END
     shift
     dc run --rm --no-deps web node dist/setup.mjs "$@"
     ;;
+  unlock)
+    need_env
+    [ -n "${2:-}" ] || { echo "اكتب البريد: ./deploy/crm unlock name@example.com"; exit 1; }
+    dc run --rm --no-deps web node dist/unlock.mjs "$2"
+    ;;
   status) need_env; dc ps -a ;;
   logs) need_env; shift; dc logs --tail 200 -f "$@" ;;
   down) need_env; dc down ;;
@@ -80,6 +85,7 @@ END
 ./deploy/crm init                  الإعدادات لأول مرة
 ./deploy/crm up                    شغّل السيستم (أو طبّق تعديل في الإعدادات)
 ./deploy/crm setup <بريد> <اسم>    حساب المدير العام، مرة واحدة بس
+./deploy/crm unlock <بريد>          صفّر الدخول بخطوتين للي موبايله وأكواده ضاعوا
 ./deploy/crm update                آخر نسخة من GitHub، وقبلها نسخة احتياطية
 ./deploy/crm status | logs [web]   شغال ولا لأ، وبيقول إيه
 ./deploy/crm backup | backups      خد نسخة دلوقتي، أو شوف الموجود

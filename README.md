@@ -102,6 +102,7 @@ Then open the domain, sign in and review "إعدادات السيستم" (System
 |---|---|
 | Deploy the latest version of the code | `./deploy/crm update` (takes a backup first; pages pause for a second or two) |
 | Check whether it's running | `./deploy/crm status` and `./deploy/crm logs web` (or `worker` or `backup`) |
+| Let somebody back in who lost their phone and backup codes, when no manager can reset it | `./deploy/crm unlock name@example.com` |
 | Apply a change to `deploy/.env` | `./deploy/crm up` |
 
 To be notified when the system goes down, add `https://<domain>/api/health` to any monitoring service (UptimeRobot, for example). A 200 response means it's up.
@@ -118,7 +119,7 @@ Every day at 3:30 AM Cairo time, the whole database is saved as a compressed fil
 ./deploy/crm restore db-2026-12-22.dump       # replaces the current data with it, after checking it and asking you to confirm (type نعم)
 ```
 
-If the whole server is lost: on a new server, run `init` and `up`. Copy the database file from the bucket to `deploy/backups/`, and the `files` folder to `deploy/backups/files/`. Then run `restore`.
+If the whole server is lost: on a new server, run `init` and `up`. Copy the database file from the bucket to `deploy/backups/`, and the `files` folder to `deploy/backups/files/`. Then run `restore`. Unless you put the old `AUTH_SECRET` back into `deploy/.env`, also run `./deploy/crm unlock --all`: two-step sign-in codes cannot be read with a new one, so everybody who uses them would be locked out.
 
 ## Checks
 

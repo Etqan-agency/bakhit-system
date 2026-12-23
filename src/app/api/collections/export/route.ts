@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { cairoDay } from "@/lib/dates";
-import { currentUser } from "@/server/auth/session";
+import { activeUser } from "@/server/auth/session";
 import { outstanding, PERIODS, type Period, received } from "@/server/domain/collections";
 import { DAY, POUNDS, sheetResponse } from "@/server/sheet";
 
 /** What is owed, or with `period` what came in: the same rows the person sees on the page. */
 export async function GET(request: Request) {
-  const user = await currentUser();
-  if (user?.status !== "active") return new Response(null, { status: 401 });
+  const user = await activeUser();
+  if (!user) return new Response(null, { status: 401 });
   const asked = new URL(request.url).searchParams.get("period");
   const period = z.enum(Object.keys(PERIODS) as Period[]).safeParse(asked);
   if (asked !== null && !period.success) return new Response(null, { status: 400 });

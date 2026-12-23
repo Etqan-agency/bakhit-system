@@ -1,12 +1,12 @@
 import { can } from "@/lib/policy";
-import { currentUser } from "@/server/auth/session";
+import { activeUser } from "@/server/auth/session";
 import { companyMonths } from "@/server/domain/company";
 import { POUNDS, sheetResponse } from "@/server/sheet";
 
 /** The last twelve months, a line each */
 export async function GET() {
-  const user = await currentUser();
-  if (user?.status !== "active") return new Response(null, { status: 401 });
+  const user = await activeUser();
+  if (!user) return new Response(null, { status: 401 });
   if (!can(user, "company.read")) return new Response(null, { status: 404 });
   const months = await companyMonths(user);
   return sheetResponse({

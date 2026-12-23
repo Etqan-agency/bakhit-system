@@ -19,6 +19,7 @@ export type NoticeData = {
   "deadline.passed": { what: string; waited: string | null; who: string | null; leads: boolean };
   "time.forgotten": { day: string; at: string };
   "time.corrected": { by: string; day: string; before: string | null; after: string | null; reason: string };
+  "security.reset": { by: string | null };
   "issue.assigned": { by: string; titles: string[] };
   "issue.reopened": { by: string; title: string };
   "issue.solved": { by: string; title: string; left: number };
@@ -53,6 +54,7 @@ const sentences: { [K in NoticeType]: (d: NoticeData[K]) => string } = {
     `نسيت تسجّل انصراف يوم ${formatDay(new Date(d.day))}، فاتقفل الساعة ${d.at}. لو مش مظبوط قول لمديرك يصلّحه`,
   "time.corrected": (d) =>
     `${d.by} عدّل وقتك يوم ${formatDay(new Date(d.day))}: ${d.after ? `بقى ${d.after}` : `شال ${d.before}`}. السبب: ${d.reason}`,
+  "security.reset": (d) => `${d.by ?? "السيستم"} صفّر الدخول بخطوتين لحسابك. شغّله تاني من «الأمان» في قائمة الحساب`,
   "issue.assigned": (d) => `${d.by} سلّمك: ${d.titles.join("، ")}`,
   "issue.reopened": (d) => `«${d.title}» رجعت تاني، وفتحها ${d.by}`,
   "issue.solved": (d) => `${d.by} حل «${d.title}»${d.left ? `، ولسه فاضل ${issues(d.left)}` : ""}`,
@@ -70,7 +72,7 @@ export function describeNotice(type: string, data: unknown): string {
 /** Where to go to act on it */
 export function noticeHref(type: string, data: Record<string, unknown>, customerId: string | null): string {
   if (typeof data.roomId === "string") return `/chat/${data.roomId}`;
-  if (type === "nudge" || type.startsWith("leave.")) return "/board";
+  if (type === "nudge" || type.startsWith("leave.") || type.startsWith("security.")) return "/board";
   if (type.startsWith("time.")) return `/board/time?week=${data.day}`;
   if (type === "deadline.passed" && !customerId) return data.leads ? "/board/late" : "/board";
   if (type === "deals.quiet") return "/pipeline/sales";

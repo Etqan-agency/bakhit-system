@@ -2,14 +2,14 @@ import { z } from "zod";
 import { parseCustomerQuery } from "@/lib/customer-query";
 import { cairoDay } from "@/lib/dates";
 import { SOURCE, STAGE } from "@/lib/labels";
-import { currentUser } from "@/server/auth/session";
+import { activeUser } from "@/server/auth/session";
 import { listCustomers } from "@/server/domain/customers";
 import { DAY, POUNDS, sheetResponse } from "@/server/sheet";
 
 /** The same list the person sees, with the same filters and permissions, as a spreadsheet. */
 export async function GET(request: Request) {
-  const user = await currentUser();
-  if (user?.status !== "active") return new Response(null, { status: 401 });
+  const user = await activeUser();
+  if (!user) return new Response(null, { status: 401 });
   const params = Object.fromEntries(new URL(request.url).searchParams);
   const ids = params.ids === undefined ? undefined : z.array(z.uuid()).max(500).safeParse(params.ids.split(","));
   if (ids && !ids.success) return new Response(null, { status: 400 });
