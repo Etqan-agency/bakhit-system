@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import { APIError, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { haveIBeenPwned } from "better-auth/plugins/haveibeenpwned";
 import { twoFactor } from "better-auth/plugins/two-factor";
@@ -28,7 +29,28 @@ export const auth = betterAuth({
       twoFactor: twoFactors,
     },
   }),
-  advanced: { database: { generateId: "uuid" } },
+  advanced: {
+    database: { generateId: "uuid" },
+    // The app always runs behind one reverse proxy (Caddy, see Caddyfile/compose.yml) that appends the
+    // real client IP as the LAST X-Forwarded-For entry. Naming a trusted hop makes Better Auth read that
+    // last entry and ignore anything a client prepended. Without this a forged X-Forwarded-For lets a
+    // caller either slip the per-address sign-in limit (a single rotating value never repeats a bucket)
+    // or, with two entries, collapse everyone into one shared bucket and lock all sign-ins out.
+    // Only loopback is trusted: the test and e2e harnesses emulate outside clients from 10.x addresses
+    // (tests/security.test.ts, e2e/helpers.ts), so that range must stay untrusted and keep its own bucket.
+    ipAddress: { trustedProxies: ["127.0.0.1/32", "::1/128"] },
+  },
+  // Names and images are managed only through server/domain/people.ts (admin flows, each an audited event).
+  // Better Auth still exposes POST /update-user, which would let any signed-in person rewrite their own
+  // display name — with no length limit and no event — and so impersonate a manager in chat and notices.
+  // The app never calls it, so close it. (change-email and delete-user are already disabled by default.)
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/update-user") {
+        throw new APIError("NOT_FOUND", { code: "NOT_AVAILABLE", message: "مش متاح." });
+      }
+    }),
+  },
   rateLimit: {
     storage: "database",
     // Limits are per IP and the whole office shares one. The default of 3 per 10 seconds would lock people out at 9 a.m.

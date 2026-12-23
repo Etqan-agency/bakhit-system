@@ -80,6 +80,19 @@ const lastEvent = async (userId: string) => {
 const trusted = (who: Actor) =>
   db.$count(verifications, and(eq(verifications.value, who.id), like(verifications.identifier, "trust-device-%")));
 
+test("the built-in update-user endpoint is closed: a name is changed only through admin flows", async () => {
+  // Better Auth exposes POST /update-user by default. The app manages names and images only through
+  // server/domain/people.ts, so a signed-in person must not be able to rewrite their own name here —
+  // otherwise they could impersonate a manager in chat and notices, with no limit and no event.
+  const before = (await actorOf(collections.id))?.name;
+  const b = browser();
+  await enter(b, collections);
+  expect(await inside(b)).toBe(true);
+  const res = await b("/update-user", { name: "طارق المنشاوي", image: "https://evil.example/x.png" });
+  expect(res.status).toBe(404);
+  expect((await actorOf(collections.id))?.name).toBe(before);
+});
+
 test("a code is read the way people type it", () => {
   expect(readCode("١٢٣ ٤٥٦")).toEqual({ kind: "app", code: "123456" });
   expect(readCode(showCode("01234567"))).toEqual({ kind: "backup", code: "01234567" });
