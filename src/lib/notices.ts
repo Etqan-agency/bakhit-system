@@ -69,6 +69,9 @@ export function describeNotice(type: string, data: unknown): string {
   const sentence = sentences[type as NoticeType] as ((d: unknown) => string) | undefined;
   return sentence ? sentence(data) : type;
 }
+/** For a screen others may see, when the sentence quotes an internal note (BR-17) */
+export const discreetNotice = (type: string, data: Record<string, unknown>): string | undefined =>
+  type === "note.replied" ? `${data.by} رد على ملاحظتك` : undefined;
 /** Where to go to act on it */
 export function noticeHref(type: string, data: Record<string, unknown>, customerId: string | null): string {
   if (typeof data.roomId === "string") return `/chat/${data.roomId}`;

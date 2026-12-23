@@ -30,6 +30,7 @@ import { whoMay } from "./customers";
 import { keeping, type Upload } from "./files";
 import { notify } from "./notices";
 import { tasksOf } from "./operations";
+import { queueForAll, queuePushes } from "./push";
 import { roomScope } from "./rooms";
 
 const COMPANY = "إدارة عبدالله بخيت";
@@ -364,6 +365,15 @@ export async function sendMessage(actor: Actor, input: NewMessage, upload?: Uplo
       }
       if (found.member) await seen(tx, actor, roomId);
       await announce(tx, { k: "room", id: roomId });
+      if (room.kind === "announcements" && !replyToId) await queueForAll(tx, actor, `announcement:${message.id}`);
+      if (room.kind === "direct") {
+        const both = await tx.select().from(roomMembers).where(eq(roomMembers.roomId, roomId));
+        const others = both.filter((m) => m.userId !== actor.id && !mentioned.includes(m.userId));
+        await queuePushes(
+          tx,
+          others.map((m) => ({ userId: m.userId, itemKey: `message:${message.id}` })),
+        );
+      }
     });
   await (upload ? keeping(upload, write) : write());
 }
@@ -373,6 +383,26 @@ const seen = (conn: Tx | typeof db, actor: Actor, roomId: string) =>
     .update(roomMembers)
     .set({ lastReadAt: sql`now()` })
     .where(and(eq(roomMembers.roomId, roomId), eq(roomMembers.userId, actor.id)));
+
+/** Which of these messages of private conversations this person has not seen yet, for their phone */
+export const unreadDirect = async (actor: Actor, ids: string[]) =>
+  (
+    await db
+      .select({ by: users.name, body: messages.body, roomId: messages.roomId })
+      .from(messages)
+      .innerJoin(rooms, and(eq(rooms.id, messages.roomId), eq(rooms.kind, "direct")))
+      .innerJoin(roomMembers, and(eq(roomMembers.roomId, rooms.id), eq(roomMembers.userId, actor.id)))
+      .innerJoin(users, eq(users.id, messages.authorId))
+      .where(
+        and(
+          inArray(messages.id, ids),
+          ne(messages.authorId, actor.id),
+          isNull(messages.removedAt),
+          or(isNull(roomMembers.lastReadAt), gt(messages.createdAt, roomMembers.lastReadAt)),
+        ),
+      )
+      .orderBy(asc(messages.createdAt))
+  ).map(({ body, ...rest }) => ({ ...rest, text: excerpt(body) }));
 
 /** Opening a conversation also settles what the bell said about it. */
 export async function readRoom(actor: Actor, roomId: string) {

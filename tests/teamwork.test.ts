@@ -291,7 +291,11 @@ describe("reminders and later", () => {
     await addReminder(accounts, { customerId, day: addDays(cairoDay(), 2), note: "أكلمه" });
     expect(await about(accounts, customerId)).toEqual([]);
     expect((await promised(accounts)).upcoming.some((r) => r.customer.id === customerId)).toBe(true);
-    await db.update(reminders).set({ remindAt: new Date() }).where(eq(reminders.customerId, customerId));
+    // Well past: the clock of the database may run a little behind this one.
+    await db
+      .update(reminders)
+      .set({ remindAt: new Date(Date.now() - 60_000) })
+      .where(eq(reminders.customerId, customerId));
     await wakeNeeds();
     const [due] = await about(accounts, customerId);
     expect(due).toMatchObject({ kind: "reminder", title: "أكلمه", important: true });
@@ -309,7 +313,7 @@ describe("reminders and later", () => {
     await snooze(operator, { key, until: new Date(Date.now() + 3_600_000) });
     expect(await about(operator, customerId)).toEqual([]);
     await snooze(operator, { key, until: new Date(Date.now() + 60) });
-    await new Promise((r) => setTimeout(r, 90));
+    await new Promise((r) => setTimeout(r, 500));
     await wakeNeeds();
     expect(await about(operator, customerId)).toHaveLength(1);
   });

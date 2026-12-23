@@ -105,6 +105,8 @@ Then open the domain, sign in and review "إعدادات السيستم" (System
 | Let somebody back in who lost their phone and backup codes, when no manager can reset it | `./deploy/crm unlock name@example.com` |
 | Apply a change to `deploy/.env` | `./deploy/crm up` |
 
+Notifications on phones need nothing more to set up. They work only on the real `https://` address (or `localhost`), and the server has to be able to reach the internet: they travel through the services of Google, Apple, Mozilla and Microsoft, encrypted so that only the phone can read them.
+
 To be notified when the system goes down, add `https://<domain>/api/health` to any monitoring service (UptimeRobot, for example). A 200 response means it's up.
 
 ### Backups

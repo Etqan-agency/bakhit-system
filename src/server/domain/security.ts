@@ -1,8 +1,8 @@
-import { and, eq, gt, like, ne } from "drizzle-orm";
+import { and, eq, exists, gt, like, ne, or, sql } from "drizzle-orm";
 import type { Actor } from "@/lib/policy";
 import { isTwoFactorFor, requiredOf, TWO_FACTOR_FOR, type TwoFactorFor } from "@/lib/two-factor";
 import { db, type Tx } from "../db";
-import { sessions, settings, twoFactors, users, verifications } from "../db/schema";
+import { pushDevices, sessions, settings, twoFactors, users, verifications } from "../db/schema";
 import { assertCan, DomainError } from "../errors";
 import { recordEvent } from "../events/record";
 import { notify } from "./notices";
@@ -78,9 +78,19 @@ export const unlock = (email: string | null) =>
     return people.map((p) => p.email);
   });
 
-const elsewhere = (actor: Actor, sessionId: string) =>
-  and(eq(sessions.userId, actor.id), ne(sessions.id, sessionId), gt(sessions.expiresAt, new Date()));
-export const otherSessions = (actor: Actor, sessionId: string) => db.$count(sessions, elsewhere(actor, sessionId));
+const elsewhere = (actor: Actor, sessionId: string) => and(eq(sessions.userId, actor.id), ne(sessions.id, sessionId));
+/** One that ran out still counts while its phone gets notifications. */
+export const otherSessions = (actor: Actor, sessionId: string) =>
+  db.$count(
+    sessions,
+    and(
+      elsewhere(actor, sessionId),
+      or(
+        gt(sessions.expiresAt, new Date()),
+        exists(db.select({ one: sql`1` }).from(pushDevices).where(eq(pushDevices.sessionId, sessions.id))),
+      ),
+    ),
+  );
 export const endOtherSessions = (actor: Actor, sessionId: string) =>
   db.transaction(async (tx) => {
     await tx.delete(sessions).where(elsewhere(actor, sessionId));

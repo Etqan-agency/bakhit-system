@@ -1,5 +1,5 @@
 "use client";
-import { Check, ChevronDown, Compass, LogOut, Moon, Plus, Search, ShieldCheck, Sun } from "lucide-react";
+import { BellRing, Check, ChevronDown, Compass, LogOut, Moon, Plus, Search, ShieldCheck, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { usePathname } from "next/navigation";
 import { Popover } from "radix-ui";
@@ -8,6 +8,8 @@ import { SecurityDialog } from "@/features/auth/security";
 import { prefs as savePrefs } from "@/features/board/actions";
 import { presence as savePresence } from "@/features/needs/actions";
 import { Bell } from "@/features/needs/bell";
+import { keepRegistered } from "@/features/needs/device";
+import { DeviceDialog } from "@/features/needs/device-dialog";
 import { Quick, useQuick } from "@/features/needs/quick";
 import { Clock } from "@/features/time/clock";
 import { LEVEL } from "@/lib/labels";
@@ -45,6 +47,10 @@ export function Topbar({ user, desk, pages, leaving, signOut }: Props) {
   const [menu, setMenu] = useState(false);
   const [tour, setTour] = useState(false);
   const [security, setSecurity] = useState(false);
+  const [device, setDevice] = useState(false);
+  useEffect(() => {
+    keepRegistered(user.id, desk.pushKey);
+  }, [user.id, desk.pushKey]);
   // The first day at work opens with it, once the page has settled.
   const fresh = usePathname() === "/board" && desk.prefs.tourDone !== true;
   useEffect(() => {
@@ -87,7 +93,7 @@ export function Topbar({ user, desk, pages, leaving, signOut }: Props) {
           <Plus size={17} />
         </button>
         <Clock {...desk.clock} />
-        <Bell {...desk} />
+        <Bell {...desk} userId={user.id} onDevice={() => setDevice(true)} />
         <Popover.Root open={menu} onOpenChange={setMenu}>
           <div style={{ position: "relative" }}>
             <Popover.Trigger className="profile">
@@ -152,6 +158,16 @@ export function Topbar({ user, desk, pages, leaving, signOut }: Props) {
                       type="button"
                       onClick={() => {
                         setMenu(false);
+                        setDevice(true);
+                      }}
+                    >
+                      <BellRing size={17} />
+                      الإشعارات
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenu(false);
                         setSecurity(true);
                       }}
                     >
@@ -187,7 +203,21 @@ export function Topbar({ user, desk, pages, leaving, signOut }: Props) {
       </motion.div>
       <Palette {...palette} pages={pages} />
       <Quick {...quick} />
-      <SecurityDialog open={security} close={() => setSecurity(false)} />
+      <SecurityDialog
+        open={security}
+        // Turning the second step on starts a new session, and a device belongs to its session.
+        close={() => {
+          setSecurity(false);
+          keepRegistered(user.id, desk.pushKey);
+        }}
+      />
+      <DeviceDialog
+        open={device}
+        close={() => setDevice(false)}
+        userId={user.id}
+        pushKey={desk.pushKey}
+        anytime={desk.prefs.pushAnytime === true}
+      />
       <Tour open={tour} close={endTour} />
     </>
   );

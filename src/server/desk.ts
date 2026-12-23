@@ -5,6 +5,7 @@ import { unreadRooms } from "./domain/chat";
 import { needsYou } from "./domain/needs";
 import { choicesOf } from "./domain/people";
 import { clockOf } from "./domain/time";
+import { pushKey } from "./web-push";
 
 /** What follows a person to every page: the bell and their status. The board shows the same list. */
 export const deskOf = cache(async (actor: Actor) => {
@@ -15,6 +16,6 @@ export const deskOf = cache(async (actor: Actor) => {
     choicesOf(actor),
     clockOf(actor),
   ]);
-  return { at, needs, unread, clock, ...choices };
+  return { at, needs, unread, clock, pushKey, ...choices };
 });
 export type Desk = Awaited<ReturnType<typeof deskOf>>;

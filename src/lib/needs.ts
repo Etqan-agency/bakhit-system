@@ -15,6 +15,8 @@ export type Need = {
   /** only for notes: a question cannot be closed without an answer */
   note: NoteKind | null;
   title: string;
+  /** instead of the title where others may be looking: it quotes an internal note (BR-17) */
+  discreet?: string;
   /** who it came from, when it was a person */
   by: string | null;
   customer: { id: string; name: string } | null;

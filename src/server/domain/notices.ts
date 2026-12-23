@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/policy";
 import { db, type Tx } from "../db";
 import { notifications } from "../db/schema";
 import { announce } from "../live";
+import { queuePushes } from "./push";
 
 type Notice<K extends NoticeType> = { type: K; customerId: string | null; data: NoticeData[K]; important?: boolean };
 /** In the transaction of the change it tells about. Nobody is told about what they did themselves. */
@@ -16,7 +17,14 @@ export async function notify<K extends NoticeType>(
 ) {
   const people = [...new Set(to)].filter((id) => typeof id === "string" && id !== actor?.id) as string[];
   if (!people.length) return;
-  await tx.insert(notifications).values(people.map((userId) => ({ userId, ...notice })));
+  const rows = await tx
+    .insert(notifications)
+    .values(people.map((userId) => ({ userId, ...notice })))
+    .returning({ id: notifications.id, userId: notifications.userId });
+  await queuePushes(
+    tx,
+    rows.map((r) => ({ userId: r.userId, itemKey: `notice:${r.id}` })),
+  );
   await announce(tx, { k: "needs", to: people });
 }
 

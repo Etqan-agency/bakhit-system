@@ -11,6 +11,8 @@ export function proxy(request: NextRequest) {
   const policy = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev}`,
+    // The one for notifications. It is a file of ours, and nobody hands it a nonce.
+    "worker-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "object-src 'none'",
@@ -29,7 +31,7 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: "/((?!api|_next/static|_next/image|.*\\.(?:svg|webp|png|ico)$).*)",
+      source: "/((?!api|_next/static|_next/image|sw.js|manifest.webmanifest|.*\\.(?:svg|webp|png|ico)$).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

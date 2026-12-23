@@ -29,7 +29,8 @@ const plex = localFont({
 
 export const metadata: Metadata = {
   title: { default: "CRM عبدالله بخيت", template: "%s | عبدالله بخيت" },
-  icons: "/favicon.svg",
+  icons: { icon: "/favicon.svg", apple: "/apple-icon.png" },
+  appleWebApp: { title: "عبدالله بخيت" },
   robots: { index: false, follow: false },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };

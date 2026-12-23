@@ -24,7 +24,12 @@ export const departments = pgTable("departments", {
   sort: integer().notNull().default(0),
 });
 
-export type UserPrefs = { morningSummary?: boolean; tourDone?: boolean };
+export type UserPrefs = {
+  morningSummary?: boolean;
+  tourDone?: boolean;
+  /** notifications on their devices outside working hours too (BR-30) */
+  pushAnytime?: boolean;
+};
 
 /** `users`, `sessions`, `accounts`, `verifications` and `two_factors` are read and written by Better Auth. */
 export const users = pgTable(

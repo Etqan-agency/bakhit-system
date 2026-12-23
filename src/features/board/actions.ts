@@ -49,6 +49,10 @@ export const hideMorning = change(z.null(), (actor) =>
   snooze(actor, { key: MORNING, until: startOf(addDays(cairoDay(), 1)) }),
 );
 export const prefs = change(
-  z.object({ morningSummary: z.boolean().optional(), tourDone: z.boolean().optional() }),
+  z.object({
+    morningSummary: z.boolean().optional(),
+    tourDone: z.boolean().optional(),
+    pushAnytime: z.boolean().optional(),
+  }),
   setPrefs,
 );

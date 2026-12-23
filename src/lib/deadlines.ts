@@ -51,6 +51,14 @@ const cairoHour = (at: Date) => Math.floor((onTheWall(at) % DAY) / 3_600_000);
 export const isWorkTime = (now: Date, off: readonly number[]) =>
   !isDayOff(cairoDay(now), off) && cairoHour(now) >= 8 && cairoHour(now) < 20;
 
+/** When the next working day begins, or today's if it has not yet. At least one day a week is one. */
+export function nextOpening(now: Date, off: readonly number[]): Date {
+  let day = cairoDay(now);
+  if (cairoHour(now) >= 8) day = addDays(day, 1);
+  while (isDayOff(day, off)) day = addDays(day, 1);
+  return new Date(startOf(day).getTime() + 8 * 3_600_000);
+}
+
 const hours = (n: number) => counted(n, ["ساعة", "ساعتين", "ساعات", "ساعة"]);
 export const workDays = (n: number) => counted(n, ["يوم شغل", "يومين شغل", "أيام شغل", "يوم شغل"]);
 export const formatWorkTime = (ms: number) =>

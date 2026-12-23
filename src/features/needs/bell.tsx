@@ -1,23 +1,28 @@
 "use client";
-import { Bell as BellIcon, BellOff, MessagesSquare } from "lucide-react";
+import { Bell as BellIcon, BellOff, BellRing, MessagesSquare } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { Popover } from "radix-ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type Need, type Presence, ringing } from "@/lib/needs";
 import { rooms } from "@/lib/plural";
 import { spring } from "@/ui/motion";
 import { useRun } from "@/ui/use-run";
 import { seenAll } from "./actions";
+import { deviceState } from "./device";
 import { NeedList } from "./needs";
 import styles from "./needs.module.css";
 
-type Props = { needs: Need[]; unread: number; presence: Presence };
+type Props = { needs: Need[]; unread: number; presence: Presence; userId: string; onDevice: () => void };
 
 /** "يحتاجك": everything that waits, from every page. "Do not disturb" quiets the number, it hides nothing. */
-export function Bell({ needs, unread, presence }: Props) {
+export function Bell({ needs, unread, presence, userId, onDevice }: Props) {
   const { run, busy } = useRun();
   const [open, setOpen] = useState(false);
+  const [offer, setOffer] = useState(false);
+  useEffect(() => {
+    if (open) deviceState(userId).then((state) => setOffer(state === "off" || state === "install"));
+  }, [open, userId]);
   const close = () => setOpen(false);
   const quiet = presence === "dnd";
   const count = ringing(needs, presence).length + (unread && !quiet ? 1 : 0);
@@ -73,6 +78,19 @@ export function Bell({ needs, unread, presence }: Props) {
                 )}
                 <NeedList needs={needs} onLeave={close} />
                 {!needs.length && !unread && <p className={styles.quiet}>مفيش حاجة مستنياك دلوقتي.</p>}
+                {offer && (
+                  <button
+                    type="button"
+                    className={styles.line}
+                    onClick={() => {
+                      close();
+                      onDevice();
+                    }}
+                  >
+                    <BellRing size={16} />
+                    وصّلها على الجهاز ده والسيستم مقفول
+                  </button>
+                )}
               </motion.div>
             </Popover.Content>
           </Popover.Portal>

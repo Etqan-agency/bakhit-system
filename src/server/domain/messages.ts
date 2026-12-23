@@ -16,6 +16,7 @@ import { announce } from "../live";
 import { discard } from "../storage";
 import { excerpt, findRoom, mayPost, readers, rightsOver } from "./chat";
 import { notify } from "./notices";
+import { queueForAll } from "./push";
 
 type Row = typeof messages.$inferSelect;
 type Held = { message: Row; room: typeof rooms.$inferSelect; rights: ReturnType<typeof rightsOver> };
@@ -61,6 +62,7 @@ export const editMessage = (actor: Actor, { id, mentions, again, ...input }: Mes
     }
     if (again && room.kind === "announcements") {
       await tx.delete(announcementAcks).where(eq(announcementAcks.messageId, id));
+      if (!message.replyToId) await queueForAll(tx, actor, `announcement:${id}`);
     }
     if (body === message.body) return;
     await tx.update(messages).set({ body, editedAt: new Date() }).where(eq(messages.id, id));

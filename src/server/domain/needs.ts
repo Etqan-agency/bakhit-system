@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, isNull, lte, ne, notExists, sql } from "drizzle-orm";
 import { cairoDay, morningOf } from "@/lib/dates";
 import type { Need, NeedKind, NoteKind } from "@/lib/needs";
-import { describeNotice, noticeHref } from "@/lib/notices";
+import { describeNotice, discreetNotice, noticeHref } from "@/lib/notices";
 import type { Actor } from "@/lib/policy";
 import { db } from "../db";
 import {
@@ -20,6 +20,7 @@ import { DomainError } from "../errors";
 import { announce } from "../live";
 import { changeCustomer } from "./customers";
 import { notify } from "./notices";
+import { queuePushes } from "./push";
 
 /** Everything that waits for this person right now, the important first and then the newest. */
 export async function needsYou(actor: Actor): Promise<Need[]> {
@@ -90,6 +91,7 @@ export async function needsYou(actor: Actor): Promise<Need[]> {
     ...notices.map(({ row, customer }) =>
       need("notice", row.id, {
         title: describeNotice(row.type, row.data),
+        discreet: discreetNotice(row.type, row.data),
         by: null,
         customer: about(row.customerId, customer),
         href: noticeHref(row.type, row.data, row.customerId),
@@ -149,10 +151,16 @@ export async function wakeNeeds() {
       .update(reminders)
       .set({ firedAt: new Date() })
       .where(and(isNull(reminders.firedAt), isNull(reminders.doneAt), lte(reminders.remindAt, sql`now()`)))
-      .returning({ userId: reminders.userId });
-    const over = await tx.delete(snoozes).where(lte(snoozes.until, sql`now()`)).returning({ userId: snoozes.userId });
+      .returning({ userId: reminders.userId, id: reminders.id });
+    const over = await tx
+      .delete(snoozes)
+      .where(lte(snoozes.until, sql`now()`))
+      .returning({ userId: snoozes.userId, itemKey: snoozes.itemKey });
     const to = [...new Set([...due, ...over].map((r) => r.userId))];
     if (to.length) await announce(tx, { k: "needs", to });
+    // Of what was put off, only what the bell shows again. The rest waits on the board.
+    const back = over.filter((s) => /^(notice|note|reminder|announcement):/.test(s.itemKey));
+    await queuePushes(tx, [...due.map((r) => ({ userId: r.userId, itemKey: `reminder:${r.id}` })), ...back]);
   });
 }
 
@@ -166,8 +174,12 @@ export const addNote = (actor: Actor, { customerId, toUserId, kind, body }: NewN
       and(eq(customerOwners.customerId, customerId), eq(customerOwners.userId, toUserId)),
     );
     if (!owns) throw new DomainError("الملاحظة بتتبعت لحد من المسؤولين عن العميل.");
-    await tx.insert(employeeNotes).values({ customerId, toUserId, fromUserId: actor.id, kind, body });
+    const [row] = await tx
+      .insert(employeeNotes)
+      .values({ customerId, toUserId, fromUserId: actor.id, kind, body })
+      .returning({ id: employeeNotes.id });
     await announce(tx, { k: "needs", to: [toUserId] });
+    await queuePushes(tx, [{ userId: toUserId, itemKey: `note:${row?.id}` }]);
   });
 
 /** Done, with or without a word back. A question needs the word. */
