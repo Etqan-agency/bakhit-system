@@ -38,7 +38,7 @@ export const FormError = ({ children }: { children: ReactNode }) =>
   ) : null;
 
 type Props = {
-  returning: boolean;
+  returning?: number;
   notice?: string /** came from the link in an invitation */;
   invited?: { name: string; email: string };
 };

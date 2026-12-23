@@ -11,4 +11,5 @@ export const rise: Variants = {
   show: { opacity: 1, y: 0, transition: { duration: 0.42, ease } },
 };
 
+export const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 export const prefersStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;

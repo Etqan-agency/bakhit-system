@@ -383,3 +383,12 @@
     min-height: 40px;
   }
 }
+
+/* Signing out: the bare rail takes the look of the sign-in card, which replaces it. On phones it has a shadow and another fill. */
+.rail[inert] svg.shape {
+  fill: var(--card);
+  filter: none;
+  transition:
+    fill 0.3s,
+    filter 0.3s;
+}

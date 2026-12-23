@@ -1,10 +1,9 @@
 "use client";
 import { Check, ChevronDown, Compass, LogOut, Moon, Plus, Search, Sun } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Popover } from "radix-ui";
 import { useEffect, useState } from "react";
-import { authClient } from "@/features/auth/client";
 import { prefs as savePrefs } from "@/features/board/actions";
 import { presence as savePresence } from "@/features/needs/actions";
 import { Bell } from "@/features/needs/bell";
@@ -29,12 +28,18 @@ const SIZES = [
   ["large", "كبير"],
 ] as const satisfies readonly (readonly [TextSize, string])[];
 
-type Props = { user: Actor; desk: Desk; pages: (NavPage & { section: string })[] };
-export function Topbar({ user, desk, pages }: Props) {
+type Props = {
+  user: Actor;
+  desk: Desk;
+  pages: (NavPage & { section: string })[];
+  /** signing out: it goes back up where it came from */
+  leaving: boolean;
+  signOut: () => void;
+};
+export function Topbar({ user, desk, pages, leaving, signOut }: Props) {
   const quick = useQuick();
   const { run } = useRun();
   const palette = usePalette();
-  const router = useRouter();
   const { size, setSize, theme, toggleTheme } = usePreferences();
   const [menu, setMenu] = useState(false);
   const [tour, setTour] = useState(false);
@@ -50,18 +55,15 @@ export function Topbar({ user, desk, pages }: Props) {
     if (desk.prefs.tourDone !== true) run(() => savePrefs({ tourDone: true }));
   };
 
-  const signOut = async () => {
-    await authClient.signOut();
-    router.replace("/login?back");
-    router.refresh();
-  };
-
   return (
     <>
       <motion.div
         className="topbar"
+        inert={leaving}
         initial={{ opacity: 0, y: -16 }}
-        animate={{ opacity: 1, y: 0 }}
+        animate={
+          leaving ? { opacity: 0, y: -16, transition: { duration: 0.22, ease: "easeIn" } } : { opacity: 1, y: 0 }
+        }
         transition={{ delay: 0.42, duration: 0.35 }}
       >
         <button type="button" className="search" onClick={() => palette.setOpen(true)}>
@@ -154,7 +156,13 @@ export function Topbar({ user, desk, pages }: Props) {
                       <Compass size={17} />
                       جولة تعريفية
                     </button>
-                    <button type="button" onClick={signOut}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenu(false);
+                        signOut();
+                      }}
+                    >
                       <LogOut size={17} />
                       تسجيل الخروج
                     </button>

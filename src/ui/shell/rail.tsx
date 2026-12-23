@@ -14,9 +14,11 @@ type Props = {
   swell: MotionValue<number>;
   sections: NavSection[];
   active: string | undefined;
+  /** signing out: the buttons go, last one first, and the bare rail stays for the sign-in page */
+  leaving: boolean;
 };
 
-export function Rail({ geometry: g, at, swell, sections, active }: Props) {
+export function Rail({ geometry: g, at, swell, sections, active, leaving }: Props) {
   const { theme, toggleTheme } = usePreferences();
   const lift = g.amp * 0.72;
   const middle = g.width / 2;
@@ -40,12 +42,22 @@ export function Rail({ geometry: g, at, swell, sections, active }: Props) {
     },
   });
   const last = sections.length;
+  const pose = (i: number, on: boolean) =>
+    leaving
+      ? {
+          opacity: 0,
+          scale: 0.2,
+          ...place(i, false),
+          transition: { duration: 0.22, ease: "easeIn" as const, delay: (0.16 * (last - i)) / last },
+        }
+      : { opacity: 1, scale: 1, ...place(i, on) };
   const ThemeIcon = theme === "dark" ? Moon : Sun;
 
   return (
     <nav
       className="rail"
       aria-label="الأقسام"
+      inert={leaving}
       style={{ left: g.x, top: g.y, width: g.flat ? g.length : g.width, height: g.flat ? g.width : g.length }}
     >
       <svg className="shape" width="1" height="1" aria-hidden>
@@ -66,7 +78,7 @@ export function Rail({ geometry: g, at, swell, sections, active }: Props) {
             title={section.label}
             aria-current={on ? "page" : undefined}
             {...enter(i)}
-            animate={{ opacity: 1, scale: 1, ...place(i, on) }}
+            animate={pose(i, on)}
           >
             <Icon size={20} strokeWidth={1.9} />
           </MotionLink>
@@ -78,7 +90,7 @@ export function Rail({ geometry: g, at, swell, sections, active }: Props) {
         title="تغيير المظهر"
         onClick={(e) => toggleTheme(e.currentTarget)}
         {...enter(last)}
-        animate={{ opacity: 1, scale: 1, ...place(last, false) }}
+        animate={pose(last, false)}
       >
         <ThemeIcon size={19} strokeWidth={1.9} />
       </motion.button>

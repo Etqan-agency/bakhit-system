@@ -3,6 +3,7 @@ import { animate, motion, useMotionValue, useTransform } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useSignOut } from "@/features/auth/use-sign-out";
 import { visibleNav } from "@/lib/nav";
 import type { Actor } from "@/lib/policy";
 import type { Desk } from "@/server/desk";
@@ -33,6 +34,8 @@ export function Shell({ user, desk, children }: { user: Actor; desk: Desk; child
   const rail = railGeometry(view, sections.length);
   const target = rail.centers[section ? sections.indexOf(section) : 0] ?? 0;
 
+  const { leaving, signOut } = useSignOut(sections.length);
+
   const at = useMotionValue(target);
   const swell = useMotionValue(0);
   const viewKey = `${view.w}x${view.h}`;
@@ -50,11 +53,15 @@ export function Shell({ user, desk, children }: { user: Actor; desk: Desk; child
   useEffect(() => {
     const run = animate(
       swell,
-      1,
-      prefersStill() ? still : { type: "spring", stiffness: 200, damping: 30, delay: 0.28 },
+      leaving ? 0 : 1,
+      prefersStill()
+        ? still
+        : leaving
+          ? { duration: 0.3, ease: "easeInOut", delay: 0.1 }
+          : { type: "spring", stiffness: 200, damping: 30, delay: 0.28 },
     );
     return () => run.stop();
-  }, [swell]);
+  }, [swell, leaving]);
 
   const panel = useRef<HTMLElement>(null);
   const title = useRef<HTMLDivElement>(null);
@@ -93,8 +100,13 @@ export function Shell({ user, desk, children }: { user: Actor; desk: Desk; child
       <motion.main
         ref={panel}
         className="panel"
+        inert={leaving}
         initial={{ opacity: 0, x: 70 }}
-        animate={{ opacity: 1, x: 0 }}
+        animate={
+          leaving
+            ? { opacity: 0, x: 70, transition: { duration: 0.36, ease: [0.5, 0, 0.75, 0.6] } }
+            : { opacity: 1, x: 0 }
+        }
         transition={{ type: "spring", stiffness: 150, damping: 26, delay: 0.2, opacity: { duration: 0.3, delay: 0.2 } }}
       >
         <svg className="shape" width={size.w} height={size.h} aria-hidden>
@@ -129,13 +141,18 @@ export function Shell({ user, desk, children }: { user: Actor; desk: Desk; child
           </div>
         </div>
       </motion.main>
-      <Live at={desk.at} />
+      {/* Loading the page again without a session would jump to the sign-in page halfway. */}
+      {!leaving && <Live at={desk.at} />}
       <Topbar
         user={user}
         desk={desk}
+        leaving={leaving}
+        signOut={signOut}
         pages={sections.flatMap((s) => s.pages.map((p) => ({ ...p, section: s.label })))}
       />
-      {measured && <Rail geometry={rail} at={at} swell={swell} sections={sections} active={section?.id} />}
+      {measured && (
+        <Rail geometry={rail} at={at} swell={swell} sections={sections} active={section?.id} leaving={leaving} />
+      )}
     </>
   );
 }

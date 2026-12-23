@@ -109,16 +109,16 @@ export function morphFrames(view: Viewport, sections: number, cardHeight: number
       y: Math.max(12, (view.h - cardHeight) / 2),
       width: w,
       height: cardHeight,
-      borderRadius: 20,
+      borderRadius: "20px",
     },
-    circle: { x: (view.w - 104) / 2, y: (view.h - 104) / 2, width: 104, height: 104, borderRadius: 52 },
+    circle: { x: (view.w - 104) / 2, y: (view.h - 104) / 2, width: 104, height: 104, borderRadius: "52px" },
     dot: {
       x: rail.x + railW / 2 - rail.width / 2,
       y: rail.y + railH / 2 - rail.width / 2,
       width: rail.width,
       height: rail.width,
-      borderRadius: rail.width / 2,
+      borderRadius: `${rail.width / 2}px`,
     },
-    rail: { x: rail.x, y: rail.y, width: railW, height: railH, borderRadius: rail.width / 2 },
+    rail: { x: rail.x, y: rail.y, width: railW, height: railH, borderRadius: `${rail.width / 2}px` },
   };
 }
