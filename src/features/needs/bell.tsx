@@ -1,11 +1,11 @@
 "use client";
 import { Bell as BellIcon, BellOff, BellRing, MessagesSquare } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import Link from "next/link";
 import { Popover } from "radix-ui";
 import { useEffect, useState } from "react";
 import { type Need, type Presence, ringing } from "@/lib/needs";
 import { rooms } from "@/lib/plural";
+import Link from "@/ui/link";
 import { spring } from "@/ui/motion";
 import { useRun } from "@/ui/use-run";
 import { seenAll } from "./actions";

@@ -20,9 +20,10 @@ type Props = {
   label: string;
   replyToId?: string;
   onSent?: () => void;
+  /** Esc. What is written is only dropped where a sent message is being changed: that one is still there. */
+  onCancel?: () => void;
   /** a message that was sent already: this writes it again. `again`: everyone may be asked to look once more. */
   editing?: { id: string; body: string; called: Person[]; hasFiles: boolean; again: boolean };
-  onCancel?: () => void;
   /** shown in the conversation until the real one arrives */
   onSending?: (body: string) => void;
 };
@@ -37,15 +38,16 @@ export function Composer({ roomId, people, label, replyToId, editing, onCancel, 
   const [asking, setAsking] = useState<string | null>(null);
   const [at, setAt] = useState(0);
   const area = useRef<HTMLTextAreaElement>(null);
-  // Whoever chose to change a message writes at its end.
+  // Whoever chose to change a message, or to answer one, goes on writing in it.
   const changing = editing !== undefined;
+  const asked = changing || replyToId !== undefined;
   useEffect(() => {
     const el = area.current;
-    if (!changing || !el) return;
+    if (!asked || !el) return;
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
     el.form?.scrollIntoView({ block: "nearest" });
-  }, [changing]);
+  }, [asked]);
   const empty = !body.trim() && !files.length && !editing?.hasFiles;
   // Words follow each other without waiting. Files and changes finish first.
   const stuck = busy && (files.length > 0 || changing);
@@ -102,14 +104,15 @@ export function Composer({ roomId, people, label, replyToId, editing, onCancel, 
       if (!withFiles) {
         onSending?.(text);
         // Nothing written is lost when it did not go through, also when there was no answer at all.
-        // Several come back in the order they were written, before what is being typed.
+        // Several come back in the order they were written, before what is being typed. Each ends its line, also when
+        // nothing follows yet: whoever is about to type the next one would write it onto the end of this one.
         const back = () => {
           const before = returned.current;
           const all = before ? `${before}\n${text}` : text;
           returned.current = all;
           setBody((now) => {
             if (before && now.startsWith(before)) return all + now.slice(before.length);
-            return now.trim() ? `${text}\n${now}` : text;
+            return `${text}\n${now.trim() ? now : ""}`;
           });
         };
         try {
@@ -160,7 +163,7 @@ export function Composer({ roomId, people, label, replyToId, editing, onCancel, 
       }
       if (e.key === "Escape") return setAsking(null);
     }
-    if (e.key === "Escape" && onCancel) return onCancel();
+    if (e.key === "Escape" && onCancel && (editing || (empty && !waiting.current))) return onCancel();
     // A phone keyboard has no Shift+Enter, so there Enter stays a new line.
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(pointer: fine)").matches) {
       e.preventDefault();
@@ -170,6 +173,7 @@ export function Composer({ roomId, people, label, replyToId, editing, onCancel, 
   return (
     <form
       className={styles.composer}
+      data-composer
       onSubmit={(e) => {
         e.preventDefault();
         submit();

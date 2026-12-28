@@ -464,3 +464,13 @@ bdi.num {
 .toast {
   white-space: pre-line;
 }
+/* At the bottom it would lie over the field, the paper clip and the message that did not go through. */
+body:has([data-composer]) .toast {
+  top: 158px;
+  bottom: auto;
+}
+@media (width <= 899px) {
+  body:has([data-composer]) .toast {
+    top: 198px;
+  }
+}

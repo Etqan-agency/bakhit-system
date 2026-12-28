@@ -87,6 +87,36 @@ test("live updates come back after the server refused them, and after the connec
   await expect(manager.getByLabel("اكتب رسالة")).toHaveValue("كلام لسه ما اتبعتش");
 });
 
+test("a message that did not go through comes back on a line of its own, and nothing lies over it", async ({
+  browser,
+}) => {
+  const page = await open(browser, "operations");
+  await page.goto("/chat");
+  await page.getByRole("link", { name: "مجوهرات الماسة" }).first().click();
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}/);
+  let ahead = 0;
+  page.on("request", (r) => {
+    if (r.headers()["next-router-prefetch"]) ahead++;
+  });
+  const write = page.getByLabel("اكتب رسالة");
+  await page.context().setOffline(true);
+  await write.fill("الأولى");
+  await write.press("Enter");
+  await expect(toast(page)).toContainText("مفيش اتصال");
+  await write.pressSequentially("التانية");
+  await expect(write).toHaveValue("الأولى\nالتانية");
+  const [over, field] = [await toast(page).boundingBox(), await page.locator("[data-composer]").boundingBox()];
+  if (!over || !field) throw new Error("Both are on the screen.");
+  expect(over.y + over.height).toBeLessThan(field.y);
+  await page.context().setOffline(false);
+  await write.press("Enter");
+  await expect(page.locator('[id^="m-"]').last()).toContainText("التانية");
+  await expect(write).toHaveValue("");
+  // The page loaded again after it was sent, and asked for nothing else.
+  await page.waitForTimeout(1_500);
+  expect(ahead).toBe(0);
+});
+
 test("a note reaches the employee live, and the answer comes back", async ({ browser }) => {
   const [boss, employee] = await Promise.all([open(browser, "operations.manager"), open(browser, "operations")]);
   // A customer of theirs, from the note of the demo

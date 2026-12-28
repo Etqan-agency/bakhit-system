@@ -1,6 +1,5 @@
 "use client";
 import { BadgeCheck, BellRing, Check, MessageCircle, Phone, Undo2, Wallet } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 import { cairoDay, formatDay, timeAgo } from "@/lib/dates";
 import { daysBetween, daysSince } from "@/lib/journey";
@@ -8,6 +7,7 @@ import { PAY_METHODS } from "@/lib/labels";
 import { formatPounds } from "@/lib/money";
 import { days } from "@/lib/plural";
 import type { PaymentRow } from "@/server/domain/collections";
+import Link from "@/ui/link";
 import { Dialog } from "@/ui/overlays";
 import { Button, Chip, EmptyState, Fact, Field, Input, Progress, Select } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";

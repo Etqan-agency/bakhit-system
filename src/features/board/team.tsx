@@ -1,6 +1,5 @@
 "use client";
 import { BellRing, Eye, LayoutList, Share2 } from "lucide-react";
-import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { formatDay, timeAgo } from "@/lib/dates";
 import { ISSUE_STATUS, SLOT, STAGE } from "@/lib/labels";
@@ -10,6 +9,7 @@ import { MISSING, QUEUE } from "@/lib/work";
 import type { Vacancy } from "@/server/domain/share";
 import type { HeldWork, Mate } from "@/server/domain/team";
 import { Block, Tabs } from "@/ui/interactive";
+import Link from "@/ui/link";
 import { Drawer } from "@/ui/overlays";
 import { Face } from "@/ui/presence";
 import { ActionsHead, Button, Chip, EmptyState, Skeleton } from "@/ui/primitives";
@@ -127,7 +127,7 @@ export function Mates({ user, team }: { user: Actor; team: Mate[] }) {
             {can(user, "user.view_board", m) && (
               <footer>
                 {/* Opening it is written down, so it must not be fetched ahead. */}
-                <Link className="btn" href={`/board/team/${m.id}`} prefetch={false}>
+                <Link className="btn" href={`/board/team/${m.id}`}>
                   <Eye size={15} />
                   افتح لوحته
                 </Link>

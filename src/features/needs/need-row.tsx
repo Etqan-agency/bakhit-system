@@ -10,10 +10,10 @@ import {
   Reply,
   TriangleAlert,
 } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 import { timeAgo } from "@/lib/dates";
 import { type Need, NOTE_KIND, type NoteKind } from "@/lib/needs";
+import Link from "@/ui/link";
 import { Dialog } from "@/ui/overlays";
 import { Button, Pit, Textarea } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";

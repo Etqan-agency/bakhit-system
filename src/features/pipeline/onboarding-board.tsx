@@ -1,6 +1,5 @@
 "use client";
 import { FolderOpen, Hand, ListChecks, PackageCheck, Undo2, UserPlus, UserRoundSearch } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useOptimistic, useRef, useState } from "react";
 import { claim } from "@/features/customers/actions";
@@ -13,6 +12,7 @@ import type { CustomerFile } from "@/server/domain/customer-file";
 import type { OnboardingCard, Requirement } from "@/server/domain/onboarding";
 import { Board } from "@/ui/board";
 import { Block } from "@/ui/interactive";
+import Link from "@/ui/link";
 import { Menu, type MenuItem } from "@/ui/menu";
 import { Drawer } from "@/ui/overlays";
 import { Avatar, Button, Chip, EmptyState, Skeleton } from "@/ui/primitives";

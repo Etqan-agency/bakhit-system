@@ -1,11 +1,11 @@
 "use client";
 import { BellRing, Share2 } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 import { DEADLINE_KEYS, DEADLINES, type Deadline, formatWorkTime, workDays } from "@/lib/deadlines";
 import { type Actor, can } from "@/lib/policy";
 import type { Late } from "@/server/domain/deadlines";
 import { Tabs } from "@/ui/interactive";
+import Link from "@/ui/link";
 import { ActionsHead, Button, Chip, EmptyState } from "@/ui/primitives";
 import styles from "./board.module.css";
 import { NudgeDialog } from "./nudge";

@@ -1,9 +1,9 @@
 "use client";
 import { ArrowDown, ArrowUp, FolderOpen } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SLOT } from "@/lib/labels";
 import type { CustomerFile, StoryEntry } from "@/server/domain/customer-file";
+import Link from "@/ui/link";
 import { Drawer } from "@/ui/overlays";
 import { EmptyState, IconButton, Skeleton } from "@/ui/primitives";
 import { quickView } from "./actions";

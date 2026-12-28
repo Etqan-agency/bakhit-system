@@ -1,12 +1,12 @@
 "use client";
 import { ArrowRight, AtSign, Building2, Megaphone, MessagesSquare, Plus, UsersRound } from "lucide-react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { normalizeArabic } from "@/lib/arabic";
 import { cairoDay, formatDay, formatTime } from "@/lib/dates";
 import type { ChatHits, RoomRow } from "@/server/domain/chat";
 import { Keys } from "@/ui/interactive";
+import Link from "@/ui/link";
 import { Face } from "@/ui/presence";
 import { IconButton, Pit, SearchInput } from "@/ui/primitives";
 import { find } from "./actions";

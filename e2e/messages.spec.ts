@@ -88,7 +88,16 @@ test("the general manager corrects an announcement and takes out what somebody w
   await expect(news(employee).getByRole("button", { name: "اطّلعت" })).toBeVisible();
 
   await news(employee).getByRole("button", { name: "رد" }).click();
-  await employee.getByLabel("اكتب ردك").fill("كلام مش هنا");
+  // Esc takes an empty answer away, and leaves one with words in it.
+  const answer = employee.getByLabel("اكتب ردك");
+  await expect(answer).toBeFocused();
+  await employee.keyboard.press("Escape");
+  await expect(answer).toHaveCount(0);
+  await expect(news(employee).getByRole("button", { name: "رد" })).toBeFocused();
+  await employee.keyboard.press("Enter");
+  await answer.fill("كلام مش هنا");
+  await employee.keyboard.press("Escape");
+  await expect(answer).toHaveValue("كلام مش هنا");
   await employee.getByLabel("اكتب ردك").press("Enter");
   await gm.getByRole("button", { name: "خطوات: كلام مش هنا" }).click();
   await expect(gm.getByRole("menuitem", { name: "عدّل" })).toHaveCount(0);

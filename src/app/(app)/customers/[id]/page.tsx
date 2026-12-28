@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
@@ -42,6 +41,7 @@ import { dealChoices } from "@/server/domain/sales";
 import { subscriptionsOf } from "@/server/domain/subscriptions";
 import { spentOn } from "@/server/domain/time";
 import { Block, Page } from "@/ui/interactive";
+import Link from "@/ui/link";
 import { Chip, Fact, StageProgress } from "@/ui/primitives";
 
 const load = cache(async (id: string) => {

@@ -27,7 +27,7 @@ import {
 import { assertCan, DomainError } from "../errors";
 import { recordEvent } from "../events/record";
 import { announce } from "../live";
-import { customerFile } from "./customer-file";
+import { canRead, customerFile } from "./customer-file";
 import { whoMay } from "./customers";
 import { keeping, type Upload } from "./files";
 import { notify } from "./notices";
@@ -280,7 +280,7 @@ export async function conversation(actor: Actor, roomId: string, { take, at }: {
           .orderBy(asc(messages.createdAt))
       : [];
   const ids = [...shown, ...replies].map((m) => m.id);
-  const [mentions, attached, acks, people, authors, canPost] = await Promise.all([
+  const [mentions, attached, acks, people, authors, canPost, opens] = await Promise.all([
     ids.length
       ? db
           .select({ messageId: messageMentions.messageId, id: users.id, name: users.name })
@@ -304,6 +304,7 @@ export async function conversation(actor: Actor, roomId: string, { take, at }: {
           .where(inArray(users.id, [...new Set([...shown, ...replies].map((m) => m.authorId))]))
       : [],
     mayPost(db, actor, room, false),
+    room.customerId ? canRead(actor, room.customerId) : false,
   ]);
   const nameOf = new Map(authors.map((a) => [a.id, a.name]));
   const poster = posts && can(actor, "announcement.post");
@@ -339,6 +340,8 @@ export async function conversation(actor: Actor, roomId: string, { take, at }: {
     title: titleOf({ kind: room.kind, name: room.name, customer: found.customer, other: partner?.name ?? null }),
     presence: partner?.presence ?? null,
     customerId: room.customerId,
+    /** A previous owner keeps the talk, not the file. */
+    opens,
     canPost,
     /** Why there is nothing to write in */
     silent:
