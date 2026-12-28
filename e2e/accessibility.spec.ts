@@ -72,6 +72,16 @@ for (const theme of ["light", "dark"]) {
         await page.keyboard.press("Escape");
         await page.waitForTimeout(300);
       }
+      for (const [path, button] of [
+        ["/team/members", /^إجراءات /],
+        ["/board", /لاحقًا/],
+      ] as const) {
+        await page.goto(path);
+        await page.locator("main").getByRole("button", { name: button }).first().click();
+        await expect(page.getByRole("menu")).toBeVisible();
+        await page.waitForTimeout(700);
+        await clean(page, `the menu on ${path}`);
+      }
       await page.goto("/customers");
       await page.getByRole("button", { name: "عميل جديد" }).first().click();
       await expect(page.getByRole("dialog")).toBeVisible();

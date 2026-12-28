@@ -42,7 +42,7 @@ import {
 } from "../db/schema";
 import { assertCan, DomainError } from "../errors";
 import { recordEvent } from "../events/record";
-import { standInsToday } from "./leaves";
+import { standInsToday, withStandIn } from "./leaves";
 import { notify } from "./notices";
 import { followUpAfterSql } from "./settings";
 
@@ -136,6 +136,23 @@ export async function whoMay(conn: Db, customerId: string, action: "customer.rea
     const covers = standIns.filter((s) => s.substituteId === p.id).map((s) => s.userId);
     return can({ ...p, functions: hats, covers }, action, ref);
   });
+}
+
+/**
+ * Who hears about a customer: whoever holds the slot and their stand-in. When nobody holds it, the managers of the
+ * department that would, and without one the general manager.
+ */
+export async function whoHears(tx: Tx, customerId: string, slot: Slot, department: string) {
+  const [holder] = await tx
+    .select({ id: users.id })
+    .from(customerOwners)
+    .innerJoin(users, and(eq(users.id, customerOwners.userId), eq(users.status, "active")))
+    .where(and(eq(customerOwners.customerId, customerId), eq(customerOwners.slot, slot)));
+  if (holder) return withStandIn(tx, holder.id);
+  const able = await whoMay(tx, customerId, "customer.update");
+  const [home] = await tx.select().from(departments).where(eq(departments.key, department));
+  const leads = able.filter((p) => p.level === "dept_manager" && p.departmentId === home?.id);
+  return (leads.length ? leads : able.filter((p) => p.level === "gm")).map((p) => p.id);
 }
 
 /** Runs a change on one customer: locks it, checks the permission, and keeps change and history together. */

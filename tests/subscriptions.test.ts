@@ -326,4 +326,30 @@ describe("monthly reports", () => {
     expect(await readReport(operator, ref.id)).toMatchObject({ performance: "أداء بالأرقام" });
     expect(await readReport(seller, ref.id)).toBeNull();
   });
+  test("a report whose next step belongs to nobody is told to the manager of that department", async () => {
+    const id = await add({ startsOn: addDays(period, -40), endsOn: addDays(first, 40), owners: {} });
+    await openReports(first);
+    const ref = { customerId: id, id: (await reportOf(id))?.id as string };
+    const boss = await actorFor("operations.manager");
+    await writeReport(boss, { ...ref, ...text, finished: true });
+    expect((await noticesOf(id, "report.ready")).map((x) => x.userId)).toEqual([manager.id]);
+    await returnReport(manager, { ...ref, note: "ضيف الأرقام" });
+    expect((await noticesOf(id, "report.returned")).map((x) => x.userId)).toEqual([boss.id]);
+  });
+  test("while the one who writes is away, a returned report also reaches whoever stands in", async () => {
+    const id = await add({ startsOn: addDays(period, -40), endsOn: addDays(first, 40) });
+    await openReports(first);
+    const ref = { customerId: id, id: (await reportOf(id))?.id as string };
+    await writeReport(operator, { ...ref, ...text, finished: true });
+    const standIn = await actorFor("technical");
+    const [away] = await db
+      .insert(leaves)
+      .values({ userId: operator.id, substituteId: standIn.id, startsOn: today, endsOn: today })
+      .returning();
+    await returnReport(accounts, { ...ref, note: "ضيف الأرقام" });
+    await db.delete(leaves).where(eq(leaves.id, away?.id as string));
+    expect((await noticesOf(id, "report.returned")).map((x) => x.userId).sort()).toEqual(
+      [operator.id, standIn.id].sort(),
+    );
+  });
 });

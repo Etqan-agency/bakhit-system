@@ -35,26 +35,29 @@ export function Menu({ label, items, text, icon }: Props) {
       <AnimatePresence>
         {open && (
           <DropdownMenu.Portal forceMount>
-            <DropdownMenu.Content asChild forceMount align="end" sideOffset={6} collisionPadding={8}>
-              <motion.div
-                className="menu"
-                // Radix gives its wrapper the same layer: above windows and drawers (41), below toasts (60).
-                style={{ position: "static", zIndex: 50 }}
-                initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.16 }}
-              >
-                {items.map(({ label: line, icon: Icon, onSelect }) => (
-                  <DropdownMenu.Item key={line} asChild onSelect={onSelect}>
-                    <button type="button">
-                      <Icon size={17} />
-                      {line}
-                    </button>
-                  </DropdownMenu.Item>
-                ))}
-              </motion.div>
-            </DropdownMenu.Content>
+            {/* It lands at the end of the page, outside everything a screen reader jumps between: so it is a place itself. */}
+            <section aria-label={label}>
+              <DropdownMenu.Content asChild forceMount align="end" sideOffset={6} collisionPadding={8}>
+                <motion.div
+                  className="menu"
+                  // Radix gives its wrapper the same layer: above windows and drawers (41), below toasts (60).
+                  style={{ position: "static", zIndex: 50 }}
+                  initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.16 }}
+                >
+                  {items.map(({ label: line, icon: Icon, onSelect }) => (
+                    <DropdownMenu.Item key={line} asChild onSelect={onSelect}>
+                      <button type="button">
+                        <Icon size={17} />
+                        {line}
+                      </button>
+                    </DropdownMenu.Item>
+                  ))}
+                </motion.div>
+              </DropdownMenu.Content>
+            </section>
           </DropdownMenu.Portal>
         )}
       </AnimatePresence>
