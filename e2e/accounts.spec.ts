@@ -45,6 +45,22 @@ test("a monthly report goes from operations to the account manager and out", asy
   await waiting.getByRole("button", { name: "اكتبه" }).click();
   const report = page.getByRole("dialog");
   await report.getByLabel("الأداء").fill("المكالمات زادت 20%");
+  // Closing asks first, and what was written is still there.
+  const sure = page.getByRole("dialog", { name: "تقفل من غير ما تحفظ؟" });
+  await page.keyboard.press("Escape");
+  await sure.getByRole("button", { name: "كمّل كتابة" }).click();
+  await expect(sure).toHaveCount(0);
+  await expect(report.getByLabel("الأداء")).toHaveValue("المكالمات زادت 20%");
+  await expect(report.getByLabel("الأداء")).toBeFocused();
+  await report.getByRole("button", { name: "إغلاق" }).click();
+  await sure.getByRole("button", { name: "اقفل من غير حفظ" }).click();
+  await expect(report).toHaveCount(0);
+  await waiting.getByRole("button", { name: "اكتبه" }).click();
+  await expect(report.getByLabel("الأداء")).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(report).toHaveCount(0);
+  await waiting.getByRole("button", { name: "اكتبه" }).click();
+  await report.getByLabel("الأداء").fill("المكالمات زادت 20%");
   await report.getByLabel("الأعمال اللي اتنفذت").fill("نشرنا 4 بوستات");
   await report.getByRole("button", { name: "خلص، ابعته للمراجعة" }).click();
   await expect(toast(page)).toContainText("التقرير وصل لمدير الحساب");

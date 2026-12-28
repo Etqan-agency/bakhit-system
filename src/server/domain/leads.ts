@@ -2,42 +2,16 @@ import { and, desc, eq, gte } from "drizzle-orm";
 import { normalizeArabic } from "@/lib/arabic";
 import type { Lead } from "@/lib/lead";
 import { toE164 } from "@/lib/phone";
-import { db, type Tx } from "../db";
-import {
-  branches,
-  contacts,
-  customerOwners,
-  customerServices,
-  customers,
-  deals,
-  departments,
-  services,
-  users,
-  webLeads,
-} from "../db/schema";
+import { db } from "../db";
+import { branches, contacts, customerServices, customers, deals, services, webLeads } from "../db/schema";
 import { DomainError } from "../errors";
 import { recordEvent } from "../events/record";
-import { currentDeal, holdPhone, whoMay } from "./customers";
-import { withStandIn } from "./leaves";
+import { currentDeal, holdPhone, whoHears } from "./customers";
 import { notify } from "./notices";
 import { reopen } from "./sales";
 
 /** Websites send a form again when they are unsure it arrived. */
 const RESENT_WITHIN_MINUTES = 10;
-
-/** Who hears that a customer of ours asks for more: the account manager, or the sales manager when there is none. */
-async function listeners(tx: Tx, customerId: string) {
-  const [manager] = await tx
-    .select({ id: users.id })
-    .from(customerOwners)
-    .innerJoin(users, and(eq(users.id, customerOwners.userId), eq(users.status, "active")))
-    .where(and(eq(customerOwners.customerId, customerId), eq(customerOwners.slot, "account_manager")));
-  if (manager) return withStandIn(tx, manager.id);
-  const able = await whoMay(tx, customerId, "customer.update");
-  const [sales] = await tx.select().from(departments).where(eq(departments.key, "sales"));
-  const leads = able.filter((p) => p.level === "dept_manager" && p.departmentId === sales?.id);
-  return (leads.length ? leads : able.filter((p) => p.level === "gm")).map((p) => p.id);
-}
 
 /** A request from the website: a new customer, or one we know asking again. There is no actor: the system did it. */
 export async function receiveLead(lead: Lead): Promise<"created" | "known" | "resent"> {
@@ -71,7 +45,7 @@ export async function receiveLead(lead: Lead): Promise<"created" | "known" | "re
       // An open deal is marked for its seller below. Nobody watches the sales board for a customer we already have.
       if (deal?.column === "won") {
         const data = {};
-        await notify(tx, null, await listeners(tx, customerId), {
+        await notify(tx, null, await whoHears(tx, customerId, "account_manager", "sales"), {
           type: "lead.repeated",
           customerId,
           data,

@@ -9,7 +9,7 @@ import { customerOwners, customers, monthlyReports, subscriptions, users } from 
 import { DomainError } from "../errors";
 import { recordEvent } from "../events/record";
 import { canRead } from "./customer-file";
-import { changeCustomer, customerScope } from "./customers";
+import { changeCustomer, customerScope, whoHears } from "./customers";
 import { notify } from "./notices";
 
 /** A term that covered only the last few days of a month has nothing to report yet. */
@@ -130,14 +130,6 @@ const change = (
     await run(tx, report);
   });
 
-const ownerOf = async (tx: Tx, customerId: string, slot: "operations" | "account_manager") =>
-  (
-    await tx
-      .select()
-      .from(customerOwners)
-      .where(and(eq(customerOwners.customerId, customerId), eq(customerOwners.slot, slot)))
-  )[0]?.userId;
-
 const mustBeComplete = ({ performance, workDone }: ReportText) => {
   if (!performance || !workDone) throw new DomainError("اكتب الأداء والأعمال اللي اتنفذت الأول.");
 };
@@ -161,7 +153,7 @@ export const writeReport = (
     if (!finished) return;
     const { period } = report;
     await recordEvent(tx, { type: "report.ready", actorId: actor.id, customerId, data: { period } });
-    const told = [await ownerOf(tx, customerId, "account_manager")];
+    const told = await whoHears(tx, customerId, "account_manager", "relationship");
     await notify(tx, actor, told, { type: "report.ready", customerId, data: { by: actor.name, period } });
   });
 
@@ -194,6 +186,6 @@ export const returnReport = (actor: Actor, { customerId, id, note }: ReportRef &
       .set({ status: "not_started", returnNote: note, updatedAt: new Date() })
       .where(eq(monthlyReports.id, id));
     await recordEvent(tx, { type: "report.returned", actorId: actor.id, customerId, data: { period, note } });
-    const told = [await ownerOf(tx, customerId, "operations")];
+    const told = await whoHears(tx, customerId, "operations", "operations");
     await notify(tx, actor, told, { type: "report.returned", customerId, data: { by: actor.name, period, note } });
   });
