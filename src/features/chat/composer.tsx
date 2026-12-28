@@ -1,12 +1,13 @@
 "use client";
 import { Paperclip, Send, X } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { normalizeArabic } from "@/lib/arabic";
 import { mentionedIn, mentionQuery } from "@/lib/chat";
+import type { Result } from "@/server/action";
 import type { Conversation } from "@/server/domain/chat";
 import { Face } from "@/ui/presence";
 import { Button, IconButton } from "@/ui/primitives";
+import { useReload } from "@/ui/use-reload";
 import { useRun } from "@/ui/use-run";
 import { edit, send } from "./actions";
 import styles from "./chat.module.css";
@@ -28,7 +29,7 @@ type Props = {
 
 /** Enter sends, Shift+Enter starts a line, @ calls a colleague. */
 export function Composer({ roomId, people, label, replyToId, editing, onCancel, onSent, onSending }: Props) {
-  const router = useRouter();
+  const reload = useReload();
   const { run, busy } = useRun();
   const [body, setBody] = useState(editing?.body ?? "");
   const [again, setAgain] = useState(false);
@@ -46,6 +47,11 @@ export function Composer({ roomId, people, label, replyToId, editing, onCancel, 
     el.form?.scrollIntoView({ block: "nearest" });
   }, [changing]);
   const empty = !body.trim() && !files.length && !editing?.hasFiles;
+  // Words follow each other without waiting. Files and changes finish first.
+  const stuck = busy && (files.length > 0 || changing);
+  /** what did not go through and is in the field again */
+  const returned = useRef("");
+  const waiting = useRef(0);
   const needle = asking === null ? null : normalizeArabic(asking);
   const suggested =
     needle === null
@@ -77,39 +83,68 @@ export function Composer({ roomId, people, label, replyToId, editing, onCancel, 
   };
   const submit = () => {
     const text = body.trim();
-    if (busy || empty) return;
+    if (stuck || empty) return;
     if (editing) {
       // Someone who was called in it stays called, also when they no longer read this room.
       const mentions = mentionedIn(text, [...people, ...editing.called]);
       return run(() => edit({ id: editing.id, body: text, mentions, again }), onSent);
     }
     const message = { body: text, mentions: mentionedIn(text, people), replyToId: replyToId ?? null };
-    run(async () => {
-      if (!files.length) {
+    // Cleared here and not inside `run`: there it would wait for the server, and what is typed meanwhile would be
+    // glued to what was just sent.
+    if (!files.length) {
+      setBody("");
+      returned.current = "";
+    }
+    const withFiles = files.length > 0;
+    waiting.current++;
+    const deliver = async (): Promise<Result<unknown>> => {
+      if (!withFiles) {
         onSending?.(text);
-        setBody("");
-        const result = await send({ ...message, roomId });
-        // Nothing written is lost when it did not go through.
-        if (!result.ok) setBody(text);
-        return result;
+        // Nothing written is lost when it did not go through, also when there was no answer at all.
+        // Several come back in the order they were written, before what is being typed.
+        const back = () => {
+          const before = returned.current;
+          const all = before ? `${before}\n${text}` : text;
+          returned.current = all;
+          setBody((now) => {
+            if (before && now.startsWith(before)) return all + now.slice(before.length);
+            return now.trim() ? `${text}\n${now}` : text;
+          });
+        };
+        try {
+          const result = await send({ ...message, roomId });
+          if (!result.ok) back();
+          return result;
+        } catch (error) {
+          back();
+          throw error;
+        }
       }
       for (const [i, file] of files.entries()) {
         const form = new FormData();
         form.set("file", file);
         form.set("message", JSON.stringify(i ? { ...message, body: "", mentions: [] } : message));
-        const response = await fetch(`/api/chat/${roomId}`, { method: "POST", body: form });
-        if (!response.ok) {
-          const { error } = (await response.json().catch(() => null)) ?? {};
+        const response = await fetch(`/api/chat/${roomId}`, { method: "POST", body: form }).catch(() => null);
+        if (!response?.ok) {
+          const { error } = (await response?.json().catch(() => null)) ?? {};
           setFiles(files.slice(i));
-          router.refresh();
+          if (i) reload();
           return { ok: false, error: `${file.name}: ${error ?? "ما اترفعش. جرّب تاني."}` };
         }
         if (!i) setBody("");
       }
       setFiles([]);
-      router.refresh();
+      await reload();
       return { ok: true, data: undefined };
-    }, onSent);
+    };
+    run(
+      () => deliver().finally(() => waiting.current--),
+      // Not while another one is under way or half written: whoever shows this field may take it away now.
+      () => {
+        if (!waiting.current && (withFiles || !area.current?.value.trim())) onSent?.();
+      },
+    );
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const chosen = suggested[at];
@@ -229,7 +264,7 @@ export function Composer({ roomId, people, label, replyToId, editing, onCancel, 
             </Button>
           </>
         ) : replyToId ? (
-          <Button type="submit" primary disabled={busy || empty}>
+          <Button type="submit" primary disabled={stuck || empty}>
             رد
           </Button>
         ) : (
@@ -238,7 +273,7 @@ export function Composer({ roomId, people, label, replyToId, editing, onCancel, 
             icon={Send}
             label="ابعت"
             className={`primary ${styles.send}`}
-            disabled={busy || empty}
+            disabled={stuck || empty}
           />
         )}
       </div>

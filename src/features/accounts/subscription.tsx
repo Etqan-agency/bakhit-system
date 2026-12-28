@@ -21,8 +21,11 @@ export function Subscription({ file, terms: { terms, exceptions, handedOverAt },
   const [current, ...earlier] = terms;
   if (!current || !file.term) return null;
   const { term } = file;
-  const ahead = file.daysLeft !== null && term.startsOn !== null && new Date(term.startsOn) > new Date();
+  const later = file.daysLeft !== null && term.startsOn !== null && new Date(term.startsOn) > new Date();
+  // Only a renewal is "ahead". A term that starts later for another reason had its dates moved, maybe by mistake.
+  const ahead = later && earlier.length > 0;
   const steps = file.abilities.account && term.endsOn !== null && !ahead;
+  const fix = ahead && file.abilities.except;
   return (
     <div className="stack" style={{ gap: 20 }}>
       <div className="stack">
@@ -32,9 +35,10 @@ export function Subscription({ file, terms: { terms, exceptions, handedOverAt },
           {current.renewal !== "none" && <RenewalChip status={current.renewal} />}
           {ahead && <Chip tone="good">متجدد مقدمًا</Chip>}
           <span className={styles.gap} />
-          {steps && (
+          {(steps || fix) && (
             <RenewalSteps
-              subject={{ ...term, id: file.id, name: file.name }}
+              only={fix ? "except" : undefined}
+              subject={{ ...term, plan: current.plan, id: file.id, name: file.name }}
               choices={choices}
               except={file.abilities.except}
               gone={file.stage === "done"}

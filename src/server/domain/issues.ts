@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
 import { cairoDay } from "@/lib/dates";
 import type { IssueType, Slot } from "@/lib/labels";
 import { type Actor, REQUESTERS, standsFor } from "@/lib/policy";
@@ -70,14 +70,14 @@ export async function issuesDesk(actor: Actor) {
       .innerJoin(customers, eq(customers.id, issues.customerId))
       .leftJoin(users, eq(users.id, issues.specialistId))
       .where(where);
-  const me = eq(issues.specialistId, actor.id);
+  const me = inArray(issues.specialistId, standsFor(actor));
   const month = sql`date_trunc('month', ${cairoDay()}::timestamp) at time zone 'Africa/Cairo'`;
   const [unclaimed, mine, team, solved, held] = await Promise.all([
     list(and(unsolved, isNull(issues.specialistId), scope)).orderBy(asc(issues.createdAt)),
     list(and(unsolved, me)).orderBy(asc(issues.createdAt)),
-    list(and(unsolved, isNotNull(issues.specialistId), ne(issues.specialistId, actor.id), scope)).orderBy(
-      asc(issues.createdAt),
-    ),
+    list(
+      and(unsolved, isNotNull(issues.specialistId), notInArray(issues.specialistId, standsFor(actor)), scope),
+    ).orderBy(asc(issues.createdAt)),
     list(and(eq(issues.status, "solved"), gte(issues.solvedAt, month), or(me, scope ?? sql`true`))).orderBy(
       desc(issues.solvedAt),
     ),
@@ -92,7 +92,7 @@ export async function issuesDesk(actor: Actor) {
       .from(customerOwners)
       .innerJoin(customers, eq(customers.id, customerOwners.customerId))
       .leftJoin(issues, and(eq(issues.customerId, customers.id), unsolved))
-      .where(and(eq(customerOwners.userId, actor.id), eq(customerOwners.slot, "technical")))
+      .where(and(inArray(customerOwners.userId, standsFor(actor)), eq(customerOwners.slot, "technical")))
       .groupBy(customers.id, customerOwners.assignedAt)
       .orderBy(asc(customerOwners.assignedAt)),
   ]);

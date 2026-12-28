@@ -9,7 +9,7 @@ import { type Actor, can } from "@/lib/policy";
 import { MISSING, QUEUE } from "@/lib/work";
 import type { Vacancy } from "@/server/domain/share";
 import type { HeldWork, Mate } from "@/server/domain/team";
-import { Tabs } from "@/ui/interactive";
+import { Block, Tabs } from "@/ui/interactive";
 import { Drawer } from "@/ui/overlays";
 import { Face } from "@/ui/presence";
 import { ActionsHead, Button, Chip, EmptyState, Skeleton } from "@/ui/primitives";
@@ -21,29 +21,37 @@ import { ShareDialog } from "./share-dialog";
 
 /** "بدون مسؤول": on top, with the one button that settles it */
 export function Unowned({ free }: { free: Vacancy[] }) {
-  const [open, setOpen] = useState<Vacancy["slot"] | null>(null);
+  // Kept after closing, and also when a colleague hands them out first: the window stays and says so.
+  const [slot, setSlot] = useState<Vacancy["slot"] | null>(null);
+  const [open, setOpen] = useState(false);
+  const show = (s: Vacancy["slot"]) => {
+    setSlot(s);
+    setOpen(true);
+  };
   return (
-    <div className={`card ${styles.strip}`}>
-      <h2>بدون مسؤول</h2>
-      <ul>
-        {free.map((v) => (
-          <li key={v.slot}>
-            <Link href={QUEUE[v.slot]} className="duo">
-              <strong>
-                {countCustomers(v.customers.length)} {MISSING[v.slot]}
-              </strong>
-              <small>{v.customers.map((c) => c.name).join("، ")}</small>
-            </Link>
-            <Button icon={Share2} primary onClick={() => setOpen(v.slot)}>
-              وزّعهم
-            </Button>
-          </li>
-        ))}
-      </ul>
-      {free.map((v) => (
-        <ShareDialog key={v.slot} open={open === v.slot} close={() => setOpen(null)} pile={{ slot: v.slot }} />
-      ))}
-    </div>
+    <>
+      {free.length > 0 && (
+        <Block className={`card ${styles.strip}`}>
+          <h2>بدون مسؤول</h2>
+          <ul>
+            {free.map((v) => (
+              <li key={v.slot}>
+                <Link href={QUEUE[v.slot]} className="duo">
+                  <strong>
+                    {countCustomers(v.customers.length)} {MISSING[v.slot]}
+                  </strong>
+                  <small>{v.customers.map((c) => c.name).join("، ")}</small>
+                </Link>
+                <Button icon={Share2} primary onClick={() => show(v.slot)}>
+                  وزّعهم
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Block>
+      )}
+      {slot && <ShareDialog key={slot} open={open} close={() => setOpen(false)} pile={{ slot }} />}
+    </>
   );
 }
 
@@ -114,7 +122,7 @@ export function Mates({ user, team }: { user: Actor; team: Mate[] }) {
               ) : (
                 <Chip tone="good">نشيط النهارده</Chip>
               )}{" "}
-              {m.lastAt && <small>آخر حركة {timeAgo(m.lastAt)}</small>}
+              {m.lastAt && <small suppressHydrationWarning>آخر حركة {timeAgo(m.lastAt)}</small>}
             </div>
             {can(user, "user.view_board", m) && (
               <footer>

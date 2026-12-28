@@ -10,6 +10,7 @@ import { Dialog } from "@/ui/overlays";
 import { Button, Chip, Field, IconButton, Input, Progress, Select, Textarea } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import { ask, complete, drop, receive, resume, wait } from "./actions";
+import { completed } from "./completed";
 import styles from "./pipeline.module.css";
 
 type Props = { file: CustomerFile; requirements: Requirement[]; onCompleted?: () => void };
@@ -105,7 +106,13 @@ export function Checklist({ file, requirements, onCompleted }: Props) {
             );
           }}
         >
-          <Input name="label" aria-label="متطلب جديد" placeholder="محتاجين حاجة كمان من العميل؟" required />
+          <Input
+            name="label"
+            aria-label="متطلب جديد"
+            placeholder="محتاجين حاجة كمان من العميل؟"
+            required
+            maxLength={200}
+          />
           <Select
             name="branch"
             label="لأنهي فرع"
@@ -125,8 +132,8 @@ export function Checklist({ file, requirements, onCompleted }: Props) {
             onClick={() =>
               run(
                 () => complete(file.id),
-                () => {
-                  toast("التجهيز اكتمل، والعميل انتقل للتشغيل");
+                (stage) => {
+                  toast(completed(stage));
                   onCompleted?.();
                 },
               )

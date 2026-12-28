@@ -23,6 +23,9 @@ export const applicants = (n: number) => counted(n, ["طلب انضمام واح
 export const renewals = (n: number) => counted(n, ["تجديد واحد", "تجديدين", "تجديدات", "تجديد"]);
 export const reports = (n: number) => counted(n, ["تقرير واحد", "تقريرين", "تقارير", "تقرير"]);
 export const waiting = (n: number) => counted(n, ["ملاحظة واحدة", "ملاحظتين", "ملاحظات", "ملاحظة"]);
+export const announcements = (n: number) => counted(n, ["إعلان واحد", "إعلانين", "إعلانات", "إعلان"]);
+export const reminders = (n: number) => counted(n, ["تذكير واحد", "تذكيرين", "تذكيرات", "تذكير"]);
+export const notices = (n: number) => counted(n, ["إشعار واحد", "إشعارين", "إشعارات", "إشعار"]);
 export const things = (n: number) => counted(n, ["حاجة واحدة", "حاجتين", "حاجات", "حاجة"]);
 export const codes = (n: number) =>
   counted(n, ["كود احتياطي واحد", "كودين احتياطيين", "أكواد احتياطية", "كود احتياطي"]);

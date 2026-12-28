@@ -5,6 +5,9 @@
   align-items: stretch;
   gap: 12px;
 }
+.board[data-lifted="true"] {
+  scroll-snap-type: none;
+}
 .lane {
   transition:
     opacity 0.2s,
@@ -45,6 +48,14 @@
   box-shadow: var(--float);
 }
 
+/* A narrow window beside the side menu: where the lanes no longer fit their cards, the board scrolls. */
+@media (900px <= width <= 1199px) {
+  .board {
+    grid-template-columns: repeat(var(--lanes), minmax(min-content, 1fr));
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+}
 /* On a phone the lanes become pages to swipe through */
 @media (width <= 899px) {
   .board {

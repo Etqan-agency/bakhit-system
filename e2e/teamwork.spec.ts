@@ -48,6 +48,45 @@ test("two people talk in a customer's room and see each other's words at once", 
   await expect(manager.getByText("نشرتها").last()).toBeVisible();
 });
 
+test("live updates come back after the server refused them, and after the connection was gone", async ({ browser }) => {
+  const [manager, operator] = await Promise.all([open(browser, "relationship.manager"), open(browser, "operations")]);
+  await operator.goto("/chat");
+  await operator.getByRole("link", { name: "عيادة بيطري أليف" }).first().click();
+  await expect(operator).toHaveURL(/\/chat\/[0-9a-f-]{36}/);
+  let refused = 0;
+  await manager.route("**/api/live?*", (route) =>
+    refused++ < 2 ? route.fulfill({ status: 502, body: "Bad gateway" }) : route.continue(),
+  );
+  await manager.goto(operator.url());
+  const say = async (words: string) => {
+    await operator.getByLabel("اكتب رسالة").fill(words);
+    await operator.getByLabel("اكتب رسالة").press("Enter");
+    await expect(operator.getByLabel("اكتب رسالة")).toHaveValue("");
+  };
+  await say("السيرفر رجع؟");
+  await expect(manager.getByText("السيرفر رجع؟").last()).toBeVisible({ timeout: 15_000 });
+  expect(refused).toBeGreaterThan(2);
+
+  await manager.getByLabel("اكتب رسالة").fill("كلام لسه ما اتبعتش");
+  // As during an update of the system: the hint arrives, and then nobody answers. The page and the words stay.
+  let missed = 0;
+  await manager.route(/\/chat\/[^/]+$/, (route) =>
+    missed++ ? (missed < 3 ? route.fulfill({ status: 502, body: "Bad gateway" }) : route.continue()) : route.abort(),
+  );
+  await say("السيستم بيتحدّث؟");
+  await expect(manager.getByText("السيستم بيتحدّث؟").last()).toBeVisible({ timeout: 15_000 });
+  expect(missed).toBeGreaterThan(2);
+  await expect(manager.getByLabel("اكتب رسالة")).toHaveValue("كلام لسه ما اتبعتش");
+
+  await manager.context().setOffline(true);
+  await say("النت رجع؟");
+  await manager.waitForTimeout(3_000);
+  await expect(manager.getByLabel("اكتب رسالة")).toHaveValue("كلام لسه ما اتبعتش");
+  await manager.context().setOffline(false);
+  await expect(manager.getByText("النت رجع؟").last()).toBeVisible({ timeout: 15_000 });
+  await expect(manager.getByLabel("اكتب رسالة")).toHaveValue("كلام لسه ما اتبعتش");
+});
+
 test("a note reaches the employee live, and the answer comes back", async ({ browser }) => {
   const [boss, employee] = await Promise.all([open(browser, "operations.manager"), open(browser, "operations")]);
   // A customer of theirs, from the note of the demo

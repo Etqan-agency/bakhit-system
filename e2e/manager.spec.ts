@@ -70,8 +70,23 @@ test("the general manager keeps the lists and the people", async ({ page }) => {
   await reasons.getByRole("button", { name: "ضيف" }).click();
   const added = reasons.getByRole("listitem").filter({ hasText: "نقل نشاطه" });
   await expect(added).toBeVisible();
+  // Chosen in a window that is open while it is switched off: it stays chosen, and is refused with its name.
+  const board = await page.context().newPage();
+  await board.goto("/pipeline/sales");
+  await board
+    .getByRole("region", { name: "متابعة", exact: true })
+    .getByRole("button", { name: /^خطوات/ })
+    .first()
+    .click();
+  await board.getByRole("menuitem", { name: "صفقة خاسرة" }).click();
+  const why = board.getByRole("dialog");
+  await why.getByRole("combobox").selectOption({ label: "نقل نشاطه" });
   await added.getByRole("switch").click();
   await expect(added.getByRole("switch")).not.toBeChecked();
+  await expect(why.getByRole("combobox").locator("option:checked")).toHaveText("مش متاح: نقل نشاطه");
+  await why.getByRole("button", { name: "اقفل الصفقة" }).click();
+  await expect(board.getByText("سبب «نقل نشاطه» اتوقف")).toBeVisible();
+  await board.close();
 
   await page.goto("/team/permissions");
   await expect(page.getByText("وقّف «نقل نشاطه» في أسباب الخسارة")).toBeVisible();

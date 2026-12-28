@@ -81,12 +81,13 @@ export async function addLeave(actor: Actor, input: NewLeave) {
       // BR-10: work that changes hands stays inside the department.
       if (cover.departmentId !== person.departmentId) throw new DomainError("البديل لازم يبقى من نفس القسم.");
       if (await overlaps(substituteId)) throw new DomainError(`${cover.name} هو كمان في إجازة وقتها.`);
-      const covering = await tx.$count(
-        leaves,
-        and(eq(leaves.substituteId, userId), lte(leaves.startsOn, endsOn), gte(leaves.endsOn, startsOn)),
-      );
-      if (covering) throw new DomainError(`${person.name} نفسه بديل لزميل في الأيام دي. غيّر بديل زميله الأول.`);
     }
+    // With or without a substitute of their own: the colleague they stand in for would be left with nobody.
+    const covering = await tx.$count(
+      leaves,
+      and(eq(leaves.substituteId, userId), lte(leaves.startsOn, endsOn), gte(leaves.endsOn, startsOn)),
+    );
+    if (covering) throw new DomainError(`${person.name} نفسه بديل لزميل في الأيام دي. غيّر بديل زميله الأول.`);
     await tx.insert(leaves).values({ userId, startsOn, endsOn, substituteId, note });
     const span = { startsOn, endsOn };
     const by = actor.name;

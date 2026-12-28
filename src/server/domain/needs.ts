@@ -187,7 +187,11 @@ export const answerNote = (actor: Actor, { id, reply }: { id: string; reply: str
   db.transaction(async (tx) => {
     const open = and(eq(employeeNotes.id, id), eq(employeeNotes.toUserId, actor.id), isNull(employeeNotes.repliedAt));
     const [note] = await tx.select().from(employeeNotes).where(open).for("update");
-    if (!note) return;
+    if (!note) {
+      // Closed already, in another tab for example. Saying "done" twice is fine, but written words must not vanish.
+      if (reply) throw new DomainError("الملاحظة دي اتقفلت قبل كده، فالرد ما وصلش.");
+      return;
+    }
     if (note.kind === "question" && !reply) throw new DomainError("ده سؤال، فمحتاج رد.");
     await tx.update(employeeNotes).set({ reply, repliedAt: new Date() }).where(eq(employeeNotes.id, id));
     const data = { by: actor.name, note: note.body.slice(0, 120), reply };
@@ -209,7 +213,7 @@ export const finishReminder = (actor: Actor, id: string) =>
 
 export async function acknowledge(actor: Actor, messageId: string) {
   const [news] = await db
-    .select({ id: messages.id })
+    .select({ authorId: messages.authorId })
     .from(messages)
     .innerJoin(rooms, eq(rooms.id, messages.roomId))
     .where(
@@ -220,7 +224,16 @@ export async function acknowledge(actor: Actor, messageId: string) {
         isNull(messages.removedAt),
       ),
     );
-  if (news) await db.insert(announcementAcks).values({ messageId, userId: actor.id }).onConflictDoNothing();
+  if (!news) return;
+  await db.transaction(async (tx) => {
+    const seen = await tx
+      .insert(announcementAcks)
+      .values({ messageId, userId: actor.id })
+      .onConflictDoNothing()
+      .returning({ userId: announcementAcks.userId });
+    // Whoever published it watches the count.
+    if (seen.length) await announce(tx, { k: "needs", to: [news.authorId] });
+  });
 }
 
 /** For "إشاراتي ومهامي": what will come back later, and what was asked of colleagues and is still open. */

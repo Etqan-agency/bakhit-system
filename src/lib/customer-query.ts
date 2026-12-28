@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { STAGE, type Stage } from "./labels";
 
+/** How many can be picked in the list at once: handing out takes no more, and their ids have to fit in the export's address. */
+export const PICK_LIMIT = 200;
+
 /** The customers list is described entirely by its URL: the page, saved views and the Excel export all read this. */
 export const QUICK = {
   sales: [
@@ -27,10 +30,12 @@ export const PAGE_SIZE = 50;
 
 const keys = <K extends string>(of: Record<K, unknown>) => Object.keys(of) as [K, ...K[]];
 const flag = z.literal("1").optional().catch(undefined);
+/** Longer than any name, so the rest is cut off instead of the whole search being ignored. The database refuses a zero character. */
+export const searchText = z.string().transform((text) => text.replaceAll("\0", "").trim().slice(0, 100));
 const schema = z.object({
   stage: z.enum(keys(STAGE)).optional().catch(undefined),
   is: z.string().optional().catch(undefined),
-  q: z.string().trim().max(100).optional().catch(undefined),
+  q: searchText.optional().catch(undefined),
   owner: z.uuid().optional().catch(undefined),
   service: z.uuid().optional().catch(undefined),
   period: z.enum(keys(PERIOD)).optional().catch(undefined),

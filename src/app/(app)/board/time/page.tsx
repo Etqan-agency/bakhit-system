@@ -23,7 +23,7 @@ export default async function MyTimePage({ searchParams }: PageProps<"/board/tim
         <Fact label="في الشغل">{formatSpan(week.total)}</Fact>
         <Fact label="على العملاء بالعدّاد">{formatSpan(week.timed)}</Fact>
       </Block>
-      <PersonWeekView week={week} />
+      <PersonWeekView week={week} own />
     </Page>
   );
 }

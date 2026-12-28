@@ -43,7 +43,12 @@ type Props = {
   claims: boolean;
 };
 export function IssuesDesk({ tab: asked, people, claims, ...lists }: Props) {
-  const tabs = TABS.filter((t) => claims || (t !== "mine" && t !== "customers"));
+  // Whoever stands in for a specialist has them too. Solving the last issue does not take the open tab away.
+  const theirs = lists.mine.length > 0 || lists.customers.length > 0;
+  const [stoodIn, setStoodIn] = useState(theirs);
+  if (theirs && !stoodIn) setStoodIn(true);
+  const own = claims || stoodIn;
+  const tabs = TABS.filter((t) => own || (t !== "mine" && t !== "customers"));
   const [tab, setTab] = useTab<Tab>(tabs, asked, "unclaimed");
   const [open, setOpen] = useState<string | null>(null);
   const [assignment, setAssignment] = useState<Assignment | null>(null);
@@ -72,7 +77,7 @@ export function IssuesDesk({ tab: asked, people, claims, ...lists }: Props) {
       {!lists[tab].length && (
         <Block className="card pad">
           <EmptyState icon={empty.icon} title={empty.title}>
-            {empty.note}
+            {tab === "mine" && !claims ? "كل مشكلات زميلك اللي في إجازة اتحلت." : empty.note}
           </EmptyState>
         </Block>
       )}
@@ -126,7 +131,7 @@ export function IssuesDesk({ tab: asked, people, claims, ...lists }: Props) {
             <button key={c.id} type="button" className="stat-row" onClick={() => setOpen(c.id)}>
               <span className="duo">
                 <strong>{c.name}</strong>
-                <small>معاك {timeAgo(c.since)}</small>
+                <small suppressHydrationWarning>معاك {timeAgo(c.since)}</small>
               </span>
               <StageChip stage={c.stage} />
               <Chip tone="warn">{countIssues(c.open)}</Chip>

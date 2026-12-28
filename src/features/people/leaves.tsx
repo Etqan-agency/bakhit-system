@@ -20,6 +20,7 @@ import {
 } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import { endLeave, giveLeave } from "./actions";
+import styles from "./people.module.css";
 
 type Person = { id: string; name: string; departmentId: string | null };
 type Props = { people: Person[] /** whoever could stand in */; colleagues: Person[]; today: string };
@@ -150,7 +151,7 @@ export function Leaves({ rows }: { rows: LeaveRow[] }) {
                 <Avatar name={r.person.name} />
                 <span className="duo">
                   <strong>{r.person.name}</strong>
-                  {r.note && <small>{r.note}</small>}
+                  {r.note && <small className={styles.email}>{r.note}</small>}
                 </span>
               </span>
             </td>

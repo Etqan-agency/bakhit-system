@@ -16,6 +16,8 @@ export type Actor = {
   twoFactor?: boolean;
   /** colleagues on leave today who named this person their substitute: their customers are theirs too, meanwhile */
   covers?: string[];
+  /** what those colleagues do. It opens the pages their work is on, and gives no right to claim more of it. */
+  coverFunctions?: JobFunction[];
 };
 
 type Person = { id: string; departmentId: string | null; level: Level };

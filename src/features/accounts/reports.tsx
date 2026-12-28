@@ -75,7 +75,8 @@ export function ReportDialog({ report, close }: { report: ReportRow | null; clos
   }
   const id = report?.id;
   useEffect(() => {
-    if (!id) return;
+    // Closed: the next time starts from the review again, and not in the middle of sending it back.
+    if (!id) return setAsking(false);
     let current = true;
     openReport(id)
       .catch(() => null)

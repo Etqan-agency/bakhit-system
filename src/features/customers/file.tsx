@@ -27,6 +27,7 @@ import { Switch, Tabs } from "@/ui/interactive";
 import { Menu } from "@/ui/menu";
 import { Dialog, useToast } from "@/ui/overlays";
 import { Avatar, Button, Chip, EmptyState, Field, IconButton, Input, Pit } from "@/ui/primitives";
+import { useReload } from "@/ui/use-reload";
 import { useRun } from "@/ui/use-run";
 import { claim, dropBranch, dropContact, putBranch, putContact, rename, setService } from "./actions";
 import { AssignDialog, type Assignee, type Assignment } from "./assign-dialog";
@@ -241,6 +242,7 @@ function ContactDialog({
                 phone: get("phone"),
                 email: get("email"),
                 isPrimary: Boolean(current?.isPrimary) || get("primary") === "on",
+                was: current ?? undefined,
               }),
             close,
           );
@@ -475,6 +477,7 @@ export function Branches({ file }: { file: CustomerFile }) {
               name: get("name"),
               city: get("city"),
               mapsUrl: get("mapsUrl"),
+              was: current ?? undefined,
             };
             run(() => putBranch(input), close);
           }}
@@ -512,7 +515,7 @@ const size = (bytes: number) =>
 
 type StoredFile = Awaited<ReturnType<typeof customerFiles>>[number];
 export function Files({ file, files }: { file: CustomerFile; files: StoredFile[] }) {
-  const router = useRouter();
+  const reload = useReload();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
@@ -522,21 +525,26 @@ export function Files({ file, files }: { file: CustomerFile; files: StoredFile[]
     if (!list?.length) return;
     setBusy(true);
     let sent = 0;
+    const refused: string[] = [];
     for (const one of list) {
       const body = new FormData();
       body.set("file", one);
       if (receipt) body.set("receipt", "1");
-      const response = await fetch(`/api/customers/${file.id}/files`, { method: "POST", body }).catch(() => null);
+      // One that is refused does not hold back the others. Without a connection there is nothing to try.
+      const response: Response | null = navigator.onLine
+        ? await fetch(`/api/customers/${file.id}/files`, { method: "POST", body }).catch(() => null)
+        : null;
       if (response?.ok) sent++;
       else {
         const { error } = (await response?.json().catch(() => null)) ?? {};
-        toast(`${one.name}: ${error ?? "ما اترفعش. جرّب تاني."}`, { bad: true });
-        break;
+        refused.push(`${one.name}: ${error ?? "ما اترفعش. جرّب تاني."}`);
       }
     }
-    if (sent === list.length) toast(receipt ? "الإيصال اتسجّل" : "اترفع");
+    if (refused.length) toast(refused.join("\n"), { bad: true });
+    else toast(receipt ? "الإيصال اتسجّل" : "اترفع");
     setBusy(false);
-    router.refresh();
+    // Loading the page again without a connection would replace it with the browser's error page.
+    if (sent) reload();
   };
   const picker = (label: string, receipt: boolean) => (
     <label className={`btn file-pick ${receipt ? "primary" : ""}`} aria-disabled={busy}>

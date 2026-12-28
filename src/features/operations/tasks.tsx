@@ -133,11 +133,14 @@ type FormProps = {
   targets: TaskTarget[];
   templates: { id: string; name: string }[];
   onAdded?: () => void;
+  /** when the button that saves is outside the form, whoever draws it has to know that it is saving */
+  runner?: ReturnType<typeof useRun>;
   children?: (busy: boolean) => ReactNode;
 };
 /** One of the ready tasks or a free line, for a branch or the whole customer, with or without a day */
-export function TaskForm({ id, targets, templates, onAdded, children }: FormProps) {
-  const { run, busy, toast } = useRun();
+export function TaskForm({ id, targets, templates, onAdded, runner, children }: FormProps) {
+  const own = useRun();
+  const { run, busy, toast } = runner ?? own;
   const [target, setTarget] = useState(targets[0]?.id);
   const [what, setWhat] = useState(templates[0]?.id ?? OTHER);
   const customer = targets.find((t) => t.id === target) ?? targets[0];
@@ -294,12 +297,19 @@ export function Tasks({ file, tasks, templates }: Props) {
       )}
       {!open.length && !adding && (
         <EmptyState icon={CircleCheckBig} title={done.length ? "كل المهام خلصت" : "لسه مفيش مهام"}>
-          {working ? undefined : "المهام بتبدأ بعد ما التجهيز يكتمل."}
+          {working
+            ? undefined
+            : file.stage === "done"
+              ? "الشغل مع العميل ده خلص."
+              : "المهام بتبدأ بعد ما التجهيز يكتمل."}
         </EmptyState>
       )}
       {done.length > 0 && (
         <details className={styles.done}>
-          <summary>اللي خلص: {countTasks(done.length)}</summary>
+          <summary>
+            اللي خلص: {countTasks(tasks.finished)}
+            {tasks.finished > done.length && ` (آخر ${done.length} بس)`}
+          </summary>
           <ul className={`ticks ${styles.tasks}`}>
             {done.map((t) => (
               <TaskRow

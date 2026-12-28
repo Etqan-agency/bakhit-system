@@ -26,7 +26,8 @@ export async function checkBackups(dir = env.BACKUP_DIR, now = Date.now()) {
       body: "آخر نسخة احتياطية للسيستم عدّى عليها أكتر من يوم. السيستم شغال عادي، بس لازم المسؤول عن السيرفر يراجعها النهارده.",
       button: "افتح السيستم",
       url: env.APP_URL,
-      footer: "للمسؤول عن السيرفر: ./deploy/crm logs backup",
+      footer: "للمسؤول عن السيرفر، الأمر ده بيوري السبب:",
+      command: "./deploy/crm logs backup",
     });
   }
   return "too old";

@@ -33,6 +33,7 @@ export type RenewalSubject = {
   id: string;
   name: string;
   planId: string | null;
+  plan: string | null;
   value: number | null;
   startsOn: string | null;
   endsOn: string | null;
@@ -46,12 +47,14 @@ type Props = {
   except?: boolean;
   /** only the renewal itself, for a customer who already left */
   gone?: boolean;
+  /** renewed already, so there is nothing to talk about, but wrong dates can still be put right */
+  only?: "except";
 };
-export function RenewalSteps({ subject, choices, except: mayExcept, gone }: Props) {
+export function RenewalSteps({ subject, choices, except: mayExcept, gone, only }: Props) {
   const [ask, setAsk] = useState<Ask | null>(null);
   const close = () => setAsk(null);
   const items: MenuItem[] = [
-    ...(gone || subject.renewal === "refused"
+    ...(gone || only || subject.renewal === "refused"
       ? []
       : [{ label: "العميل رفض", icon: CircleX, onSelect: () => setAsk("refuse") }]),
     ...(mayExcept && !gone
@@ -60,10 +63,12 @@ export function RenewalSteps({ subject, choices, except: mayExcept, gone }: Prop
   ];
   return (
     <span className="row">
-      <Button primary icon={RefreshCw} onClick={() => setAsk("renew")}>
-        جدّد
-      </Button>
-      {!gone && (
+      {!only && (
+        <Button primary icon={RefreshCw} onClick={() => setAsk("renew")}>
+          جدّد
+        </Button>
+      )}
+      {!gone && !only && (
         <Button icon={MessageSquareText} onClick={() => setAsk("follow")}>
           تابعته
         </Button>
@@ -79,7 +84,7 @@ export function RenewalSteps({ subject, choices, except: mayExcept, gone }: Prop
                   name: subject.name,
                   branches: 0,
                   endsOn: subject.endsOn,
-                  deal: { planId: subject.planId, value: subject.value, branchesCount: null },
+                  deal: { planId: subject.planId, plan: subject.plan, value: subject.value, branchesCount: null },
                 },
               }
             : null

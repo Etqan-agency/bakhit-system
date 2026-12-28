@@ -197,11 +197,11 @@ function Deal({ card, followUpAfter, menu, onOpen, onAssign }: DealProps) {
             توجيه
           </Button>
         ) : closed ? (
-          <small>{deal.closedAt && timeAgo(deal.closedAt)}</small>
+          <small suppressHydrationWarning>{deal.closedAt && timeAgo(deal.closedAt)}</small>
         ) : talked ? (
-          <small>{timeAgo(talked)}</small>
+          <small suppressHydrationWarning>{timeAgo(talked)}</small>
         ) : (
-          <IconButton icon={MessageSquare} label={`سجّل تواصل مع ${card.name}`} onClick={onOpen} />
+          menu.length > 0 && <IconButton icon={MessageSquare} label={`سجّل تواصل مع ${card.name}`} onClick={onOpen} />
         )}
       </div>
     </>

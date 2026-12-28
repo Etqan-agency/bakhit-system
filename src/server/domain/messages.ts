@@ -19,7 +19,7 @@ import { notify } from "./notices";
 import { queueForAll } from "./push";
 
 type Row = typeof messages.$inferSelect;
-type Held = { message: Row; room: typeof rooms.$inferSelect; rights: ReturnType<typeof rightsOver> };
+type Held = { message: Row; room: typeof rooms.$inferSelect; rights: ReturnType<typeof rightsOver>; writes: boolean };
 
 /** Holds the message until the change is saved, so two changes of it follow one another. */
 async function holding<T>(actor: Actor, id: string, run: (tx: Tx, held: Held) => Promise<T>) {
@@ -31,14 +31,18 @@ async function holding<T>(actor: Actor, id: string, run: (tx: Tx, held: Held) =>
     const [message] = await tx.select().from(messages).where(eq(messages.id, id)).for("update");
     if (!message) throw new DomainError("الرسالة دي مش موجودة.");
     const writes = await mayPost(tx, actor, room, message.replyToId !== null);
-    const result = await run(tx, { message, room, rights: rightsOver(actor, room, message, writes) });
+    const result = await run(tx, { message, room, writes, rights: rightsOver(actor, room, message, writes) });
     await announce(tx, { k: "room", id: room.id });
     return result;
   });
 }
-const refuse = (own: boolean) =>
+const refuse = (actor: Actor, { message, writes }: Held) =>
   new DomainError(
-    own ? "عدّى يوم على الرسالة، فبقت جزء من الكلام اللي اتقال." : "تقدر تغيّر الرسايل اللي إنت كتبتها بس.",
+    message.authorId !== actor.id
+      ? "تقدر تغيّر الرسايل اللي إنت كتبتها بس."
+      : writes
+        ? "عدّى يوم على الرسالة، فبقت جزء من الكلام اللي اتقال."
+        : "العميل بقى مع زميل تاني، فمش هينفع تغيّر رسايلك هنا.",
   );
 
 /** What the bell keeps of a message goes along with it. */
@@ -53,9 +57,10 @@ const authorOf = async (tx: Tx, messageId: string | null) =>
 export type MessageEdit = { id: string; body: string; mentions: string[]; again: boolean };
 /** BR-26 */
 export const editMessage = (actor: Actor, { id, mentions, again, ...input }: MessageEdit) =>
-  holding(actor, id, async (tx, { message, room, rights }) => {
+  holding(actor, id, async (tx, held) => {
+    const { message, room, rights } = held;
     if (message.removedAt) throw new DomainError("الرسالة دي اتمسحت.");
-    if (!rights.edit) throw refuse(message.authorId === actor.id);
+    if (!rights.edit) throw refuse(actor, held);
     const body = input.body.trim();
     if (!body && !(await tx.$count(messageFiles, eq(messageFiles.messageId, id)))) {
       throw new DomainError("الرسالة فاضية. لو مش عايزها امسحها.");
@@ -98,9 +103,10 @@ export const editMessage = (actor: Actor, { id, mentions, again, ...input }: Mes
 
 /** BR-27. What was written and sent is really gone. That something was there, and who took it away, stays. */
 export async function removeMessage(actor: Actor, id: string) {
-  const bytes = await holding(actor, id, async (tx, { message, room, rights }) => {
+  const bytes = await holding(actor, id, async (tx, held) => {
+    const { message, room, rights } = held;
     if (message.removedAt) return [];
-    if (!rights.remove) throw refuse(message.authorId === actor.id);
+    if (!rights.remove) throw refuse(actor, held);
     const calls = await tx.delete(messageMentions).where(eq(messageMentions.messageId, id)).returning();
     const heard = [...calls.map((m) => m.userId), ...(await authorOf(tx, message.replyToId))];
     await tx.delete(notifications).where(noticesOf(heard, id));

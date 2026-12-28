@@ -50,13 +50,18 @@ test("from a website request to a finished onboarding", async ({ page, browser, 
   await ask.getByRole("combobox").selectOption({ label: "السعر" });
   await ask.getByRole("button", { name: "اقفل الصفقة" }).click();
   await expect(cardIn(seller, "صفقة خاسرة")).toContainText("السعر");
+  // With the keyboard alone, which stays on the card in its new lane.
   await cardIn(seller, "صفقة خاسرة")
     .getByRole("button", { name: /^خطوات/ })
-    .click();
-  await seller.getByRole("menuitem", { name: "رجّعها للمتابعة" }).click();
+    .press("Enter");
+  await seller.getByRole("menuitem", { name: "رجّعها للمتابعة" }).press("Enter");
   await expect(cardIn(seller, "متابعة")).toBeVisible();
+  await expect(cardIn(seller, "متابعة").getByRole("button", { name: /^خطوات/ })).toBeFocused();
 
   await drag(seller, cardIn(seller, "متابعة"), lane(seller, "صفقة رابحة"));
+  // Nobody picked a plan yet, so none is picked for them.
+  await expect(ask.getByLabel("الخطة")).toHaveValue("");
+  await ask.getByLabel("الخطة").selectOption({ label: "سنوي" });
   await ask.getByLabel("القيمة بالجنيه").fill("12,000");
   await ask.getByRole("button", { name: "سجّل الصفقة" }).click();
   await expect(ask.getByRole("alert")).toHaveText("ارفع إيصال الدفع.");

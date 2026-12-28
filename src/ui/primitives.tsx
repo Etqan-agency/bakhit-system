@@ -1,6 +1,8 @@
 import clsx from "clsx";
-import { ArrowDown, ArrowUp, Check, ChevronDown, Inbox, type LucideIcon, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Inbox, type LucideIcon, Search } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
+
+export { Select } from "./select";
 
 export type Tone = "good" | "info" | "warn" | "bad";
 
@@ -56,23 +58,6 @@ export const SearchInput = ({ placeholder, ...rest }: ComponentProps<"input"> & 
     <Search size={15} />
     <input type="search" placeholder={placeholder} aria-label={placeholder} {...rest} />
   </label>
-);
-
-export const Select = ({
-  options,
-  label,
-  ...rest
-}: ComponentProps<"select"> & { options: readonly (readonly [value: string, label: string])[]; label: string }) => (
-  <span className="input select">
-    <select aria-label={label} {...rest}>
-      {options.map(([value, text]) => (
-        <option key={value} value={value}>
-          {text}
-        </option>
-      ))}
-    </select>
-    <ChevronDown size={14} />
-  </span>
 );
 
 export const Chip = ({ tone, children }: { tone?: Tone; children: ReactNode }) => (

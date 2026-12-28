@@ -1,5 +1,6 @@
 "use server";
 import { z } from "zod";
+import { searchText } from "@/lib/customer-query";
 import { action } from "@/server/action";
 import { change, refresh } from "@/server/change";
 import {
@@ -20,7 +21,7 @@ export const send = change(messageFields.extend({ roomId: id }), (actor, input) 
 export const edit = change(messageFields.omit({ replyToId: true }).extend({ id, again: z.boolean() }), editMessage);
 export const remove = change(id, removeMessage);
 export const read = change(id, readRoom);
-export const find = action(z.string().max(100), searchChat);
+export const find = action(searchText, searchChat);
 export const details = action(id, roomDetails);
 export const people = action(z.null(), colleagues);
 export const talkTo = action(id, async (actor, userId) => {

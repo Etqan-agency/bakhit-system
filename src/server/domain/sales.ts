@@ -152,9 +152,11 @@ async function openDeal(tx: Tx, customerId: string) {
   if (deal.column === "lost") throw new DomainError("الصفقة مقفولة. رجّعها للمتابعة الأول.");
   return deal;
 }
-export async function thePlan(tx: Tx, planId: string) {
+/** One that was switched off, maybe while the window was open, is only for whoever already has it (`agreed`). */
+export async function thePlan(tx: Tx, planId: string, agreed: string | null = null) {
   const plan = await tx.query.plans.findFirst({ where: eq(plans.id, planId) });
   if (!plan) throw new DomainError("الخطة دي مش موجودة.");
+  if (!plan.active && planId !== agreed) throw new DomainError(`خطة «${plan.name}» اتوقفت. اختار خطة تانية.`);
   return plan;
 }
 
@@ -175,6 +177,18 @@ export async function reopen(tx: Tx, deal: Deal, actorId: string | null) {
     .where(eq(deals.id, deal.id));
   const type = deal.column === "lost" ? "deal.reopened" : "deal.follow_up";
   await recordEvent(tx, { type, actorId, customerId: deal.customerId, data: {} });
+  // Lost customers stay with whoever left. Back in play they need somebody who can get in, so the manager sees them.
+  const [seller] = await tx
+    .select({ id: users.id, name: users.name, status: users.status })
+    .from(customerOwners)
+    .innerJoin(users, eq(users.id, customerOwners.userId))
+    .where(and(eq(customerOwners.customerId, deal.customerId), eq(customerOwners.slot, "sales")));
+  if (!seller || seller.status === "active") return;
+  await tx
+    .delete(customerOwners)
+    .where(and(eq(customerOwners.customerId, deal.customerId), eq(customerOwners.slot, "sales")));
+  const data = { slot: "sales" as const, name: seller.name };
+  await recordEvent(tx, { type: "customer.released", actorId: null, customerId: deal.customerId, data });
 }
 
 export type Lost = { customerId: string; reasonId: string; note: string | null };
@@ -184,6 +198,7 @@ export const loseDeal = (actor: Actor, { customerId, reasonId, note }: Lost) =>
     const deal = await openDeal(tx, customerId);
     const reason = await tx.query.lostReasons.findFirst({ where: eq(lostReasons.id, reasonId) });
     if (!reason) throw new DomainError("اختار سبب الخسارة.");
+    if (!reason.active) throw new DomainError(`سبب «${reason.name}» اتوقف. اختار سبب تاني.`);
     await tx
       .update(deals)
       .set({ column: "lost", lostReasonId: reason.id, lostNote: note, needsFollowUp: false, closedAt: new Date() })
@@ -198,7 +213,7 @@ export const changeOffer = (actor: Actor, { customerId, planId, value }: Offer) 
   changeCustomer(actor, customerId, "customer.update", async (tx) => {
     const deal = await openDeal(tx, customerId);
     if (deal.planId === planId && deal.value === value) return;
-    const plan = planId ? await thePlan(tx, planId) : null;
+    const plan = planId ? await thePlan(tx, planId, deal.planId) : null;
     await tx.update(deals).set({ planId, value }).where(eq(deals.id, deal.id));
     const data = { plan: plan?.name ?? null, value };
     await recordEvent(tx, { type: "deal.offer_changed", actorId: actor.id, customerId, data });
@@ -281,8 +296,8 @@ export async function correctDeal(actor: Actor, input: Terms) {
     if (paid?.n) throw new DomainError("فيه دفعة اتأكد استلامها، فالصفقة مينفعش تتغيّر.");
     const [running] = await tx.select().from(subscriptions).where(eq(subscriptions.customerId, customerId));
     if (running?.lockedAt) throw new DomainError("الاشتراك بدأ واتقفل، فالصفقة مينفعش تتغيّر.");
-    const plan = await thePlan(tx, planId);
-    const old = deal.planId ? await thePlan(tx, deal.planId) : null;
+    const plan = await thePlan(tx, planId, deal.planId);
+    const old = deal.planId ? await thePlan(tx, deal.planId, deal.planId) : null;
     await tx.delete(instalments).where(eq(instalments.dealId, deal.id));
     await tx.delete(subscriptions).where(eq(subscriptions.customerId, customerId));
     await tx.update(deals).set({ planId, value, paidOn }).where(eq(deals.id, deal.id));

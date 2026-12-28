@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { NavSection } from "@/lib/nav";
 import { usePreferences } from "../preferences";
 import { type Rail as Geometry, railPath } from "./geometry";
+import { Going } from "./going";
 
 const MotionLink = motion.create(Link);
 
@@ -63,8 +64,10 @@ export function Rail({ geometry: g, at, swell, sections, active, leaving }: Prop
       <svg className="shape" width="1" height="1" aria-hidden>
         <motion.path d={path} />
       </svg>
+      {/* On a page of no section it would stand on the first icon and hide it. */}
       <motion.span
         className="spot"
+        hidden={!active}
         style={{ scale: swell, ...(g.flat ? { x: at, y: lifted } : { x: lifted, y: at }) }}
       />
       {sections.map((section, i) => {
@@ -81,6 +84,7 @@ export function Rail({ geometry: g, at, swell, sections, active, leaving }: Prop
             animate={pose(i, on)}
           >
             <Icon size={20} strokeWidth={1.9} />
+            <Going />
           </MotionLink>
         );
       })}

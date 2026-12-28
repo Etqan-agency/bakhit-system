@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { Actor } from "@/lib/policy";
+import { inArabic, problemOf } from "@/lib/problem";
 import { activeUser } from "./auth/session";
 import { MAX_FILE_BYTES, type Upload } from "./domain/files";
 import { DomainError } from "./errors";
@@ -15,8 +16,8 @@ export function fieldsOf<S extends z.ZodType>(form: FormData, key: string, schem
   } catch {
     throw new DomainError("راجع البيانات.");
   }
-  const fields = schema.safeParse(json);
-  if (!fields.success) throw new DomainError(fields.error.issues[0]?.message ?? "راجع البيانات.");
+  const fields = schema.safeParse(json, { error: inArabic });
+  if (!fields.success) throw new DomainError(problemOf(fields.error.issues));
   return fields.data;
 }
 

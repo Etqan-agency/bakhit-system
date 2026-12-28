@@ -20,10 +20,7 @@ const choose = async (page: Page, text: string, what: string) => {
 test("a message is put right and taken back, and the colleague sees it at once", async ({ browser }) => {
   const [author, reader] = await Promise.all([open(browser, "operations"), open(browser, "relationship.manager")]);
   await author.goto("/chat");
-  await author
-    .getByRole("link", { name: /ناقص بس|تمام، كلّمته|رانيا|يارا/ })
-    .first()
-    .click();
+  await author.getByRole("link", { name: "عيادة بيطري أليف" }).first().click();
   await expect(author).toHaveURL(/\/chat\/[0-9a-f-]{36}/);
   await reader.goto(author.url());
   const write = author.getByLabel("اكتب رسالة");

@@ -36,7 +36,7 @@ type Shift = PersonWeek["days"][number]["shifts"][number];
 type Editing = { shift: Shift | null; day: string };
 
 /** The same page for the person and for whoever leads them, so both talk about the same numbers. */
-export function PersonWeekView({ week }: { week: PersonWeek }) {
+export function PersonWeekView({ week, own }: { week: PersonWeek; own?: boolean }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const today = cairoDay();
   const { correctable, customers } = week;
@@ -101,7 +101,7 @@ export function PersonWeekView({ week }: { week: PersonWeek }) {
           </EmptyState>
         )}
       </Block>
-      <CorrectDialog editing={editing} close={() => setEditing(null)} userId={week.person.id} today={today} />
+      <CorrectDialog editing={editing} close={() => setEditing(null)} userId={week.person.id} own={own} today={today} />
     </div>
   );
 }
@@ -124,8 +124,14 @@ function Stretch({ shift, onEdit }: { shift: Shift; onEdit?: () => void }) {
   );
 }
 
-type CorrectProps = { editing: Editing | null; close: () => void; userId: string; today: string };
-function CorrectDialog({ editing, close, userId, today }: CorrectProps) {
+type CorrectProps = {
+  editing: Editing | null;
+  close: () => void;
+  userId: string;
+  own?: boolean /** nobody is told about their own correction */;
+  today: string;
+};
+function CorrectDialog({ editing, close, userId, own, today }: CorrectProps) {
   const { run, busy, toast } = useRun();
   // What was open stays on screen while the dialog leaves.
   const [last, setLast] = useState<Editing | null>(null);
@@ -151,7 +157,7 @@ function CorrectDialog({ editing, close, userId, today }: CorrectProps) {
           to: get("to"),
           reason: get("reason"),
         }),
-      done("الوقت اتصحّح، وصاحبه وصله إشعار"),
+      done(own ? "الوقت اتصحّح" : "الوقت اتصحّح، وصاحبه وصله إشعار"),
     );
   };
   return (
@@ -161,7 +167,7 @@ function CorrectDialog({ editing, close, userId, today }: CorrectProps) {
       icon={shift?.forgotten ? ClockAlert : ClockPlus}
       width={440}
       title={shift ? "صحّح الوقت" : "ضيف وقت ناقص"}
-      note="التعديل بيتسجّل باسمك، وبيوصل لصاحبه"
+      note={own ? "التعديل بيتسجّل باسمك" : "التعديل بيتسجّل باسمك، وبيوصل لصاحبه"}
       footer={
         <>
           {shift && (

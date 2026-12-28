@@ -619,7 +619,15 @@ export async function claimSlot(actor: Actor, { customerId, slot }: { customerId
       .values({ customerId, slot, userId: actor.id, assignedBy: actor.id })
       .onConflictDoNothing()
       .returning();
-    if (!claimed.length) throw new DomainError(taken);
+    if (!claimed.length) {
+      const [holder] = await tx
+        .select({ id: customerOwners.userId })
+        .from(customerOwners)
+        .where(and(eq(customerOwners.customerId, customerId), eq(customerOwners.slot, slot)));
+      // A double click: it is theirs already.
+      if (holder?.id === actor.id) return;
+      throw new DomainError(taken);
+    }
     if (slot === "operations") await mustBeCovered(tx, customerId);
     await handOver(tx, actor, customerId, slot, actor.id);
     await recordEvent(tx, { type: "customer.claimed", actorId: actor.id, customerId, data: { slot } });
@@ -641,18 +649,22 @@ export type NewCustomer = {
   samePhone?: boolean;
 };
 
+/** Two people adding one number at the same moment wait for each other, or both would find nobody. */
+export const holdPhone = (tx: Tx, phone: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${phone}))`);
+
 export async function createCustomer(actor: Actor, input: NewCustomer) {
   assertCan(actor, "customer.create");
-  if (!input.samePhone) {
-    const [twin] = await db
-      .select({ name: customers.name })
-      .from(contacts)
-      .innerJoin(customers, eq(customers.id, contacts.customerId))
-      .where(eq(contacts.phone, input.phone))
-      .limit(1);
-    if (twin) return { id: null, twin: twin.name };
-  }
-  const id = await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
+    await holdPhone(tx, input.phone);
+    if (!input.samePhone) {
+      const [twin] = await tx
+        .select({ name: customers.name })
+        .from(contacts)
+        .innerJoin(customers, eq(customers.id, contacts.customerId))
+        .where(eq(contacts.phone, input.phone))
+        .limit(1);
+      if (twin) return { id: null, twin: twin.name };
+    }
     const [customer] = await tx
       .insert(customers)
       .values({ name: input.name, source: input.source, createdBy: actor.id })
@@ -661,6 +673,11 @@ export async function createCustomer(actor: Actor, input: NewCustomer) {
     const customerId = customer.id;
     await tx.insert(contacts).values({ customerId, name: input.contactName, phone: input.phone, isPrimary: true });
     if (input.serviceIds.length) {
+      const [stopped] = await tx
+        .select({ name: services.name })
+        .from(services)
+        .where(and(inArray(services.id, input.serviceIds), eq(services.active, false)));
+      if (stopped) throw new DomainError(`خدمة «${stopped.name}» اتوقفت، فمش هينفع تتضاف.`);
       await tx.insert(customerServices).values(input.serviceIds.map((serviceId) => ({ customerId, serviceId })));
     }
     await tx.insert(deals).values({ customerId });
@@ -677,8 +694,12 @@ export async function createCustomer(actor: Actor, input: NewCustomer) {
           ? { type: "customer.claimed", data: { slot: "sales" } }
           : { type: "customer.assigned", data: { slot: "sales", userId: person.id, name: person.name } }),
       });
+      await notify(tx, actor, [person.id], {
+        type: "customer.assigned",
+        customerId,
+        data: { by: actor.name, count: 1 },
+      });
     }
-    return customerId;
+    return { id: customerId, twin: null };
   });
-  return { id, twin: null };
 }

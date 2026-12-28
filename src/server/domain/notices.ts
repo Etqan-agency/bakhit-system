@@ -1,8 +1,8 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, notExists, sql } from "drizzle-orm";
 import type { NoticeData, NoticeType } from "@/lib/notices";
 import type { Actor } from "@/lib/policy";
 import { db, type Tx } from "../db";
-import { notifications } from "../db/schema";
+import { notifications, snoozes } from "../db/schema";
 import { announce } from "../live";
 import { queuePushes } from "./push";
 
@@ -33,8 +33,26 @@ export const readNotice = (actor: Actor, id: string) =>
     .update(notifications)
     .set({ readAt: new Date() })
     .where(and(eq(notifications.id, id), eq(notifications.userId, actor.id), isNull(notifications.readAt)));
+/** Everything the bell shows. What was put off is not among it, and was promised to come back. */
 export const readAllNotices = (actor: Actor) =>
   db
     .update(notifications)
     .set({ readAt: new Date() })
-    .where(and(eq(notifications.userId, actor.id), isNull(notifications.readAt)));
+    .where(
+      and(
+        eq(notifications.userId, actor.id),
+        isNull(notifications.readAt),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(snoozes)
+            .where(
+              and(
+                eq(snoozes.userId, actor.id),
+                eq(snoozes.itemKey, sql`'notice:' || ${notifications.id}`),
+                gt(snoozes.until, sql`now()`),
+              ),
+            ),
+        ),
+      ),
+    );

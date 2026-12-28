@@ -10,6 +10,20 @@ import { create } from "./actions";
 import type { Assignee } from "./assign-dialog";
 
 type Props = { services: { id: string; name: string }[]; people: Assignee[] };
+/** As they were when the window opened: one that is switched off meanwhile is refused with its reason, not left out quietly. */
+function Wanted({ services }: Pick<Props, "services">) {
+  const [offered] = useState(services);
+  return (
+    <div className="checks">
+      {offered.map((s) => (
+        <label key={s.id}>
+          <input type="checkbox" name="services" value={s.id} />
+          {s.name}
+        </label>
+      ))}
+    </div>
+  );
+}
 export function NewCustomer({ services, people }: Props) {
   const router = useRouter();
   const { run, busy, toast } = useRun();
@@ -101,14 +115,7 @@ export function NewCustomer({ services, people }: Props) {
           </div>
           <fieldset className="fieldset">
             <legend>الخدمات المطلوبة</legend>
-            <div className="checks">
-              {services.map((s) => (
-                <label key={s.id}>
-                  <input type="checkbox" name="services" value={s.id} />
-                  {s.name}
-                </label>
-              ))}
-            </div>
+            <Wanted services={services} />
           </fieldset>
           {twin && (
             <p className="form-error" role="alert">

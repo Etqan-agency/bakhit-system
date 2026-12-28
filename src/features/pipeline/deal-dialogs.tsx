@@ -1,13 +1,14 @@
 "use client";
 import { CircleX, FileUp, HandCoins, Handshake, Pencil, RefreshCw } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { cairoDay } from "@/lib/dates";
 import { formatPounds, parsePounds } from "@/lib/money";
-import { paymentsProblem, splitPayments } from "@/lib/payments";
+import { type Payment, paymentsProblem, splitPayments } from "@/lib/payments";
+import { payments as countPayments } from "@/lib/plural";
 import type { DealChoices } from "@/server/domain/sales";
 import { Dialog, useToast } from "@/ui/overlays";
 import { Button, Field, Input, Select, Textarea } from "@/ui/primitives";
+import { useReload } from "@/ui/use-reload";
 import { useRun } from "@/ui/use-run";
 import { correct, lose, offer } from "./actions";
 import styles from "./pipeline.module.css";
@@ -18,7 +19,16 @@ export type DealSubject = {
   branches: number;
   /** when the term being renewed ends */
   endsOn?: string | null;
-  deal: { planId: string | null; value: number | null; branchesCount: number | null; paidOn?: string | null };
+  deal: {
+    planId: string | null;
+    /** its name, because a plan that was switched off is no longer among the choices */
+    plan: string | null;
+    value: number | null;
+    branchesCount: number | null;
+    paidOn?: string | null;
+    /** what was agreed, for a correction */
+    payments?: Payment[];
+  };
 };
 export type DealDialog = { kind: "win" | "lose" | "offer" | "correct" | "renew"; subject: DealSubject };
 type Props = { choices: DealChoices; close: () => void };
@@ -27,10 +37,13 @@ export function DealDialogs({ dialog, ...props }: Props & { dialog: DealDialog |
   // The last one stays while its window fades out.
   const [last, setLast] = useState(dialog);
   if (dialog && dialog !== last) setLast(dialog);
+  const open = dialog !== null;
+  // Every opening starts clean: an amount or a receipt that was cancelled must not come back.
+  const [opening, setOpening] = useState({ open, count: 0 });
+  if (opening.open !== open) setOpening({ open, count: opening.count + (open ? 1 : 0) });
   if (!last) return null;
   const { kind, subject } = last;
-  const open = dialog !== null;
-  const key = `${kind}-${subject.id}`;
+  const key = `${kind}-${subject.id}-${opening.count}`;
   if (kind === "lose") return <Lose key={key} open={open} subject={subject} {...props} />;
   if (kind === "offer") return <Offer key={key} open={open} subject={subject} {...props} />;
   return <Win key={key} open={open} subject={subject} kind={kind} {...props} />;
@@ -48,6 +61,11 @@ const Actions = ({ form, label, busy, close }: { form: string; label: string; bu
 );
 const asText = (piasters: number | null) => (piasters === null ? "" : formatPounds(piasters));
 const PARTS = [1, 2, 3, 4, 6, 12];
+/** The plan that is already agreed stays possible after it was switched off. */
+function planOptions(offered: { id: string; name: string }[], { planId, plan }: DealSubject["deal"], none: string) {
+  const kept = planId && plan && !offered.some((p) => p.id === planId) ? [[planId, `${plan} (متوقفة)`] as const] : [];
+  return [["", none] as const, ...offered.map((p) => [p.id, p.name] as const), ...kept];
+}
 
 const WIN = {
   win: { icon: Handshake, title: "صفقة رابحة", save: "سجّل الصفقة", done: "مبروك! الصفقة اتكسبت والتجهيز اتفتح" },
@@ -58,19 +76,30 @@ const WIN = {
 function Win({ open, subject, choices, close, kind }: One & { kind: keyof typeof WIN }) {
   const correcting = kind === "correct";
   const text = WIN[kind];
-  const router = useRouter();
+  const reload = useReload();
   const toast = useToast();
   const { run, busy: saving } = useRun();
   const [sending, send] = useTransition();
   const [value, setValue] = useState(asText(subject.deal.value));
   const [paidOn, setPaidOn] = useState((correcting && subject.deal.paidOn) || cairoDay());
-  const [parts, setParts] = useState(1);
-  /** Filled in once somebody changes a suggested payment by hand */
-  const [custom, setCustom] = useState<{ amount: string; dueOn: string }[] | null>(null);
+  const agreed = (correcting && subject.deal.payments) || [];
+  const [parts, setParts] = useState(agreed.length || 1);
+  /** Filled in once somebody changes a suggested payment by hand, and with what was agreed when correcting */
+  const [custom, setCustom] = useState<{ amount: string; dueOn: string }[] | null>(
+    agreed.length ? agreed.map((p) => ({ amount: formatPounds(p.amount), dueOn: p.dueOn })) : null,
+  );
   const [receipt, setReceipt] = useState<File | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const busy = saving || sending;
 
+  // A sale or a renewal is a new choice, so a plan that was switched off is not offered there. And nothing is picked
+  // for the person: the first plan of the list used to be saved without anybody noticing.
+  const plans = planOptions(
+    choices.plans.filter((p) => kind !== "renew" || p.months !== null),
+    correcting ? subject.deal : { ...subject.deal, plan: null },
+    "اختار الخطة",
+  );
+  const stopped = subject.deal.planId !== null && !plans.some(([id]) => id === subject.deal.planId);
   const total = parsePounds(value);
   const suggested = splitPayments(total ?? 0, parts, paidOn || cairoDay());
   const payments = custom ?? suggested.map((p) => ({ amount: formatPounds(p.amount), dueOn: p.dueOn }));
@@ -116,7 +145,8 @@ function Win({ open, subject, choices, close, kind }: One & { kind: keyof typeof
       const response = await fetch(`/api/customers/${subject.id}/${kind}`, { method: "POST", body }).catch(() => null);
       if (response?.ok) {
         done(text.done);
-        return router.refresh();
+        await reload();
+        return;
       }
       const { error } = (await response?.json().catch(() => null)) ?? {};
       setProblem(error ?? "مفيش اتصال بالسيرفر. جرّب تاني.");
@@ -139,10 +169,9 @@ function Win({ open, subject, choices, close, kind }: One & { kind: keyof typeof
             <Select
               name="plan"
               label="الخطة"
-              defaultValue={subject.deal.planId ?? undefined}
-              options={choices.plans
-                .filter((p) => kind !== "renew" || p.months !== null)
-                .map((p) => [p.id, p.name] as const)}
+              required
+              defaultValue={stopped ? "" : (subject.deal.planId ?? "")}
+              options={plans}
             />
           </Field>
           <Field label="القيمة بالجنيه">
@@ -177,6 +206,7 @@ function Win({ open, subject, choices, close, kind }: One & { kind: keyof typeof
             </Field>
           )}
         </div>
+        {stopped && <small>الخطة اللي كانت متسجّلة اتوقفت. اختار خطة وراجع القيمة.</small>}
         {!correcting && (
           <div className={styles.receipt}>
             <label className="btn file-pick">
@@ -199,7 +229,9 @@ function Win({ open, subject, choices, close, kind }: One & { kind: keyof typeof
             label="هيدفع على"
             value={String(parts)}
             onChange={(e) => again(() => setParts(Number(e.target.value)))}
-            options={PARTS.map((n) => [String(n), n === 1 ? "دفعة واحدة" : n === 2 ? "دفعتين" : `${n} دفعات`] as const)}
+            options={[...new Set([...PARTS, parts])]
+              .sort((a, b) => a - b)
+              .map((n) => [String(n), countPayments(n)] as const)}
           />
         </Field>
         {parts > 1 && (
@@ -317,7 +349,7 @@ function Offer({ open, subject, choices, close }: One) {
             name="plan"
             label="الخطة"
             defaultValue={subject.deal.planId ?? ""}
-            options={[["", "لسه ما اتحددتش"], ...choices.plans.map((p) => [p.id, p.name] as const)]}
+            options={planOptions(choices.plans, subject.deal, "لسه ما اتحددتش")}
           />
         </Field>
         <Field label="القيمة بالجنيه">

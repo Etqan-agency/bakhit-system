@@ -8,16 +8,21 @@ import type { Actor } from "@/lib/policy";
 import { db, pool } from "@/server/db";
 import {
   branches,
+  customerOwners,
   customers,
   deals,
   events,
   files,
   instalments,
+  lostReasons,
   onboardings,
+  plans,
+  services,
   subscriptions,
+  users,
   webLeads,
 } from "@/server/db/schema";
-import { customerFile, logUpdate, removeBranch, saveBranch } from "@/server/domain/customer-file";
+import { customerFile, logUpdate, removeBranch, saveBranch, toggleService } from "@/server/domain/customer-file";
 import { assignCustomers, claimSlot, createCustomer } from "@/server/domain/customers";
 import { receiveLead } from "@/server/domain/leads";
 import {
@@ -197,6 +202,51 @@ describe("sales", () => {
     await db.update(instalments).set({ receivedAt: new Date() }).where(eq(instalments.dealId, dealId));
     await expect(correctDeal(manager, fix)).rejects.toThrow("اتأكد استلامها");
   });
+  test("a correction starts from the payments that were agreed", async () => {
+    const id = await add();
+    const agreed = splitPayments(1_000_000, 3, today);
+    await winDeal(seller, terms(id, { payments: agreed }), receipt);
+    expect((await customerFile(manager, id))?.deal?.payments).toEqual(agreed);
+    // Whoever prepares the customer reads the file, but not what is still to be paid.
+    await claimSlot(clerk, { customerId: id, slot: "onboarding" });
+    expect((await customerFile(clerk, id))?.deal?.payments).toEqual([]);
+  });
+  test("what was switched off while the window was open is refused, except for whoever has it already", async () => {
+    const [id, other] = [await add(), await add()];
+    const [monthly, yearly] = [plan("شهري"), plan("سنوي")];
+    await changeOffer(seller, { customerId: id, planId: monthly, value: 1_000 });
+    await winDeal(seller, terms(other, { planId: monthly }), receipt);
+    const [reasonId, serviceId] = [reason(), (await db.query.services.findFirst())?.id as string];
+    const active = async (on: boolean) => {
+      await db.update(plans).set({ active: on }).where(eq(plans.id, monthly));
+      await db.update(lostReasons).set({ active: on }).where(eq(lostReasons.id, reasonId));
+      await db.update(services).set({ active: on }).where(eq(services.id, serviceId));
+    };
+    await active(false);
+    try {
+      await expect(winDeal(seller, terms(id, { planId: monthly }), receipt)).rejects.toThrow("اتوقفت");
+      await expect(loseDeal(seller, { customerId: id, reasonId, note: null })).rejects.toThrow("اتوقف");
+      await expect(toggleService(seller, { customerId: id, serviceId, on: true })).rejects.toThrow("اتوقفت");
+      await toggleService(seller, { customerId: id, serviceId, on: false });
+      const fresh = { name: "بخدمة متوقفة", source: "other" as const, contactName: "حد", phone: "+201277700011" };
+      await expect(createCustomer(seller, { ...fresh, serviceIds: [serviceId] })).rejects.toThrow("اتوقفت");
+      expect(await db.$count(customers, eq(customers.name, fresh.name))).toBe(0);
+      // The one that was agreed stays possible, for a new value or a correction.
+      await changeOffer(seller, { customerId: id, planId: monthly, value: 2_000 });
+      await correctDeal(manager, terms(other, { planId: monthly }));
+      await changeOffer(seller, { customerId: id, planId: yearly, value: 2_000 });
+      await expect(changeOffer(seller, { customerId: id, planId: monthly, value: 1 })).rejects.toThrow("اتوقفت");
+      const { key } = (await db.query.services.findFirst({ where: eq(services.id, serviceId) })) ?? {};
+      const asked = { name: "خدمة متوقفة", phone: "01277700010", service: key ?? "" };
+      await receiveLead(leadSchema.parse(asked));
+      const made = await db.query.customers.findFirst({ where: eq(customers.name, "خدمة متوقفة") });
+      const file = await customerFile(manager, made?.id as string);
+      expect(file).toMatchObject({ request: { service: asked.service } });
+      expect(file?.services.some((s) => s.on)).toBe(false);
+    } finally {
+      await active(true);
+    }
+  });
   test("the board: own deals only, and old closed ones on request", async () => {
     const id = await add();
     await loseDeal(seller, { customerId: id, reasonId: reason(), note: null });
@@ -236,6 +286,10 @@ describe("onboarding", () => {
     );
     expect(claims.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
     expect(claims.find((r) => r.status === "rejected")).toMatchObject({ reason: { message: "زميلك سبقك واستلمه." } });
+    // A double click: whoever has it is not told that a colleague was faster.
+    const winner = claims[0]?.status === "fulfilled" ? clerk : accounts;
+    await claimSlot(winner, { customerId: id, slot: "onboarding" });
+    expect((await typesOf(id)).filter((t) => t === "customer.claimed")).toHaveLength(2);
     expect(await columnOf(id)).toBe("in_progress");
     const loser = claims[0]?.status === "fulfilled" ? accounts : clerk;
     expect(await customerFile(loser, id)).toBeNull();
@@ -254,7 +308,7 @@ describe("onboarding", () => {
     expect(await columnOf(id)).toBe("awaiting_customer");
     await resumeOnboarding(clerk, id);
     await receiveAll(id);
-    await completeOnboarding(clerk, id);
+    expect(await completeOnboarding(clerk, id)).toBe("operations");
     expect(await customerOf(id)).toMatchObject({ stage: "operations" });
     await expect(resumeOnboarding(clerk, id)).rejects.toThrow("اكتمل");
     const [first] = await checklist(id);
@@ -322,6 +376,17 @@ describe("website requests", () => {
     });
     expect(file?.services.filter((s) => s.on).map((s) => s.name)).toEqual(["إدارة الحساب والسمعة"]);
   });
+  test("fields that were left empty, and characters the database refuses, do not lose the request", async () => {
+    const empty = { phone: "01277700009", email: "", contactName: " ", service: "", message: "أهلًا\0 بيكم" };
+    expect(await receiveLead(lead({ name: "مطعم ناقص", ...empty, branches: [{ name: "فرع", city: "" }] }))).toBe(
+      "created",
+    );
+    const file = await customerFile(manager, (await byName("مطعم ناقص"))?.id as string);
+    expect(file).toMatchObject({ primary: { name: "مطعم ناقص", email: null }, request: { message: "أهلًا بيكم" } });
+    expect(leadSchema.safeParse({ name: "", phone: "01277700009" }).success).toBe(false);
+    expect(leadSchema.safeParse({ name: "مطعم", phone: "" }).success).toBe(false);
+    expect(leadSchema.safeParse({ name: "مطعم", phone: "01277700009", email: "x" }).success).toBe(false);
+  });
   test("the same form sent twice counts once", async () => {
     expect(await receiveLead(lead())).toBe("resent");
     const customer = await byName("مطعم الموقع");
@@ -334,12 +399,30 @@ describe("website requests", () => {
     expect(await dealOf(id)).toMatchObject({ column: "follow_up", needsFollowUp: true });
     expect(await typesOf(id)).toContain("lead.repeated");
   });
+  test("a lost customer of somebody who left comes back without anybody, so the manager hands them out", async () => {
+    const id = (await byName("مطعم الموقع"))?.id as string;
+    const [left] = await db
+      .insert(users)
+      .values({ name: "مشي", email: `left.${id}@example.com` })
+      .returning();
+    await loseDeal(manager, { customerId: id, reasonId: reason(), note: null });
+    await db.delete(customerOwners).where(eq(customerOwners.customerId, id));
+    await db.insert(customerOwners).values({ customerId: id, slot: "sales", userId: left?.id as string });
+    await db
+      .update(users)
+      .set({ status: "disabled" })
+      .where(eq(users.id, left?.id as string));
+    expect(await receiveLead(lead({ message: "رجعت تاني" }))).toBe("known");
+    expect(await dealOf(id)).toMatchObject({ column: "follow_up" });
+    expect(await db.$count(customerOwners, eq(customerOwners.customerId, id))).toBe(0);
+    expect(await typesOf(id)).toContain("customer.released");
+  });
   test("five at once from one number make one customer", async () => {
     const sent = Array.from({ length: 5 }, (_, i) =>
-      receiveLead(lead({ name: "سباق", phone: "01277700002", message: `رقم ${i}` })),
+      receiveLead(lead({ name: "سباق من الموقع", phone: "01277700002", message: `رقم ${i}` })),
     );
     expect((await Promise.all(sent)).filter((o) => o === "created")).toHaveLength(1);
-    expect(await db.$count(customers, eq(customers.name, "سباق"))).toBe(1);
+    expect(await db.$count(customers, eq(customers.name, "سباق من الموقع"))).toBe(1);
   });
   test("a number we cannot call is refused", () =>
     expect(receiveLead(lead({ phone: "12345" }))).rejects.toThrow("phone"));

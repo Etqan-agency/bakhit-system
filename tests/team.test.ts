@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { addDays, cairoDay } from "@/lib/dates";
+import { visibleNav } from "@/lib/nav";
 import type { Actor } from "@/lib/policy";
 import { can } from "@/lib/policy";
 import { notNow } from "@/lib/work";
@@ -25,6 +27,7 @@ import { customerScope } from "@/server/domain/customers";
 import { dayOf, MORNING, weekOfWork } from "@/server/domain/day";
 import { addLeave, cancelLeave, listLeaves } from "@/server/domain/leaves";
 import { snooze } from "@/server/domain/needs";
+import { myTasks, operationsDesk } from "@/server/domain/operations";
 import {
   acceptInvitation,
   actorOf,
@@ -33,6 +36,7 @@ import {
   enableMember,
   invite,
   listMembers,
+  rejectApplicant,
   resendInvitation,
   revokeInvitation,
   setPrefs,
@@ -130,6 +134,44 @@ describe("leaves", () => {
     const { work, covering } = await dayOf((await actorOf(operator.id)) as Actor);
     expect(work.find((w) => w.customer?.id === theirs.id)?.instead).toBe(technical.name);
     expect(covering.map((c) => c.name)).toEqual([technical.name]);
+  });
+  test("the substitute has it in the same lists as their own", async () => {
+    const theirs = await customer(technical);
+    await db.insert(tasks).values({ customerId: theirs.id, title: "مهمة", assigneeId: technical.id, dueOn: today });
+    await leave(technical, 0, 0, operator);
+    const covering = (await actorOf(operator.id)) as Actor;
+    expect((await operationsDesk(covering)).mine.map((r) => r.id)).toContain(theirs.id);
+    expect((await myTasks(covering)).map((t) => t.customer.id)).toContain(theirs.id);
+  });
+  test("a substitute with another job reaches the pages of that work, and only for those days", async () => {
+    const [away, clerk, head] = (await Promise.all(
+      ["accounts", "onboarding", "relationship.manager"].map(actorFor),
+    )) as [Actor, Actor, Actor];
+    const opens = async () => {
+      const now = (await actorOf(clerk.id)) as Actor;
+      // Reaching the page gives no right to take more of that work.
+      expect(can(now, "slot.claim", { slot: "account_manager" })).toBe(false);
+      return visibleNav(now).flatMap((s) => s.pages.map((p) => p.href));
+    };
+    expect(await opens()).not.toContain("/pipeline/accounts");
+    await addLeave(head, { userId: away.id, ...span(0, 1), substituteId: clerk.id, note: null });
+    expect(await opens()).toContain("/pipeline/accounts");
+    await db.delete(leaves).where(eq(leaves.userId, away.id));
+    expect(await opens()).not.toContain("/pipeline/accounts");
+  });
+  test("whoever stands in for a colleague stays, with or without a substitute of their own", async () => {
+    await leave(technical, 1, 3, operator);
+    await expect(leave(operator, 2, 2)).rejects.toThrow("نفسه بديل");
+    await expect(leave(operator, 2, 2, boss)).rejects.toThrow("نفسه بديل");
+    await leave(operator, 4, 4);
+  });
+  test("a stand-in is not switched off while a colleague counts on them", async () => {
+    const mate = await newcomer();
+    await leave(technical, 0, 2, mate);
+    await expect(disableMember(boss, mate.id)).rejects.toThrow(`بديل ${technical.name}`);
+    const [row] = (await listLeaves(boss)).filter((l) => l.person.id === technical.id);
+    await cancelLeave(boss, row?.id as string);
+    await disableMember(boss, mate.id);
   });
   test("one that began keeps the days that were taken", async () => {
     await db.insert(leaves).values({ userId: technical.id, ...span(-3, 3) });
@@ -278,6 +320,33 @@ describe("invitations", () => {
     };
     await expect(invite(boss, input)).rejects.toThrow();
     await expect(invite(gm, { ...input, email: seller.email })).rejects.toThrow("متسجّل");
+  });
+});
+
+describe("somebody who was refused", () => {
+  test("is in again once they are invited, by who could have accepted them", async () => {
+    const refused = async (email: string) => {
+      const [user] = await db.insert(users).values({ name: "مرفوض", email, emailVerified: true }).returning();
+      const id = user?.id as string;
+      people.push(id);
+      await rejectApplicant(gm, id);
+      return id;
+    };
+    const outside = `qa.${randomUUID()}@example.com`;
+    const id = await refused(outside);
+    const input = { name: "راجع", departmentId: boss.departmentId as string, functions: ["operations" as const] };
+    await expect(invite(boss, { ...input, email: outside })).rejects.toThrow("المدير العام بس");
+    await invite(gm, { ...input, email: outside });
+    expect(await actorOf(id)).toMatchObject({ status: "active", level: "employee", functions: ["operations"] });
+    await expect(invite(gm, { ...input, email: outside })).rejects.toThrow("متسجّل");
+    // Whoever worked here and was switched off comes back from the list of people, not this way.
+    await disableMember(boss, id);
+    await expect(invite(gm, { ...input, email: outside })).rejects.toThrow("متسجّل");
+
+    const company = `qa.${randomUUID()}@abdallah-bakhit.com`;
+    const colleague = await refused(company);
+    await invite(boss, { ...input, email: company });
+    expect((await actorOf(colleague))?.status).toBe("active");
   });
 });
 

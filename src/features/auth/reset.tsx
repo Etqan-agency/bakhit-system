@@ -13,11 +13,17 @@ export function ResetPassword({ token }: { token: string | undefined }) {
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setBusy(true);
+    setError("");
     const newPassword = String(new FormData(e.currentTarget).get("password"));
-    const { error } = await authClient.resetPassword({ newPassword, token });
-    setBusy(false);
-    if (error) return setError(authMessage(error));
-    router.replace("/login");
+    try {
+      const { error } = await authClient.resetPassword({ newPassword, token });
+      if (error) return setError(authMessage(error));
+      router.replace("/login");
+    } catch {
+      setError("مفيش اتصال بالسيرفر. اتأكد من النت وجرّب تاني.");
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <AuthCard>

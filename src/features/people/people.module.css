@@ -1,4 +1,4 @@
-/* A long address must not push the buttons off a phone. */
+/* A long address, name or note must not push the buttons off a phone. */
 .email {
   overflow-wrap: anywhere;
 }

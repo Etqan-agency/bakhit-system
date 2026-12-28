@@ -3,7 +3,15 @@ import { ArrowDown, Bookmark, Download, FolderOpen, UserPlus, UserRoundX, X } fr
 import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { type MouseEvent, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { type CustomerQuery, customerSearch, PAGE_SIZE, PERIOD, parseCustomerQuery, QUICK } from "@/lib/customer-query";
+import {
+  type CustomerQuery,
+  customerSearch,
+  PAGE_SIZE,
+  PERIOD,
+  PICK_LIMIT,
+  parseCustomerQuery,
+  QUICK,
+} from "@/lib/customer-query";
 import { formatDay } from "@/lib/dates";
 import { daysSince } from "@/lib/journey";
 import { RESPONSIBLE, STAGE, type Stage } from "@/lib/labels";
@@ -65,12 +73,18 @@ export function CustomerList({
   const search = useRef<HTMLInputElement>(null);
 
   const filtered = customerSearch(query);
-  const visit = (to: string) =>
+  // What was asked for last. The search waits for the typing to rest, and by then `query` of that moment is old.
+  const asked = useRef(query);
+  asked.current = query;
+  const visit = (to: string) => {
+    const next = parseCustomerQuery(Object.fromEntries(new URLSearchParams(to)));
+    asked.current = next;
     load(() => {
-      setQuery(parseCustomerQuery(Object.fromEntries(new URLSearchParams(to))));
+      setQuery(next);
       router.replace(`/customers${to}`, { scroll: false });
     });
-  const go = (change: Partial<CustomerQuery>) => visit(customerSearch(query, change));
+  };
+  const go = (change: Partial<CustomerQuery>) => visit(customerSearch(asked.current, change));
 
   // A saved view or the back button changes the search without anyone typing.
   useEffect(() => {
@@ -79,12 +93,13 @@ export function CustomerList({
   // biome-ignore lint/correctness/useExhaustiveDependencies: a selection belongs to the list it was made in
   useEffect(() => setPicked(new Map()), [filtered]);
 
-  const pick = (row: CustomerRow) =>
-    setPicked((before) => {
-      const next = new Map(before);
-      if (!next.delete(row.id)) next.set(row.id, row);
-      return next;
-    });
+  const choose = (these: CustomerRow[], on: boolean) => {
+    const next = new Map(picked);
+    for (const r of these) on ? next.set(r.id, r) : next.delete(r.id);
+    if (on && next.size > PICK_LIMIT)
+      return toast(`تقدر تختار لحد ${countCustomers(PICK_LIMIT)} في المرة الواحدة.`, { bad: true });
+    setPicked(next);
+  };
   const everyPicked = rows.length > 0 && rows.every((r) => picked.has(r.id));
   const openRow = (e: MouseEvent, id: string) => {
     if (!(e.target as Element).closest("button, a, input, label")) setOpen(id);
@@ -219,7 +234,8 @@ export function CustomerList({
                     type="checkbox"
                     aria-label="اختار كل اللي في الصفحة"
                     checked={everyPicked}
-                    onChange={() => setPicked(everyPicked ? new Map() : new Map(rows.map((r) => [r.id, r])))}
+                    // Only this page: what was picked on another one stays.
+                    onChange={() => choose(rows, !everyPicked)}
                   />
                 </th>
                 <th>العميل</th>
@@ -241,7 +257,7 @@ export function CustomerList({
                         type="checkbox"
                         aria-label={`اختار ${r.name}`}
                         checked={picked.has(r.id)}
-                        onChange={() => pick(r)}
+                        onChange={() => choose([r], !picked.has(r.id))}
                       />
                     </td>
                     <td>

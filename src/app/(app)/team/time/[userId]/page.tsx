@@ -35,7 +35,7 @@ export default async function PersonTimePage({ params, searchParams }: PageProps
         <Fact label="في الشغل">{formatSpan(week.total)}</Fact>
         <Fact label="على العملاء بالعدّاد">{formatSpan(week.timed)}</Fact>
       </Block>
-      <PersonWeekView week={week} />
+      <PersonWeekView week={week} own={userId === user.id} />
     </Page>
   );
 }
