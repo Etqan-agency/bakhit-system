@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
 import { cairoDay } from "@/lib/dates";
 import { describeEvent } from "@/lib/events";
 import { daysBetween, fileGaps, isExpired, nextStep, urgency } from "@/lib/journey";
-import { ACTIVITY, type ActivityType, RESPONSIBLE, SLOT, type Slot } from "@/lib/labels";
+import { ACTIVITY, type ActivityType, isOver, RESPONSIBLE, SLOT, type Slot } from "@/lib/labels";
 import { storedLead } from "@/lib/lead";
 import { type Actor, can } from "@/lib/policy";
 import { db } from "../db";
@@ -182,7 +182,11 @@ export async function customerFile(actor: Actor, customerId: string) {
       return {
         slot,
         owner: owner && { id: owner.id, name: owner.name },
-        claimable: !owner && can(actor, "slot.claim", { slot }) && !(slot === "operations" && expired),
+        claimable:
+          !owner &&
+          can(actor, "slot.claim", { slot }) &&
+          !isOver(slot, customer.stage) &&
+          !(slot === "operations" && expired),
       };
     }),
     expired,

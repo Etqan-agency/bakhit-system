@@ -11,6 +11,13 @@ import { actorFor } from "./actor";
 
 afterAll(() => pool.end());
 
+test("BR-20: the story is not emptied either", async () => {
+  const before = await db.$count(events);
+  const error = await db.execute(sql`truncate events`).catch((e) => String(e.cause ?? e));
+  expect(error).toContain("append-only");
+  expect(await db.$count(events)).toBe(before);
+});
+
 test("search text is folded the same way in SQL and in TypeScript", async () => {
   const names = (await db.select({ name: customers.name, search: customers.nameSearch }).from(customers)) as {
     name: string;

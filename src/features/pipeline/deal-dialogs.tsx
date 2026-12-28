@@ -5,6 +5,7 @@ import { cairoDay } from "@/lib/dates";
 import { formatPounds, parsePounds } from "@/lib/money";
 import { type Payment, paymentsProblem, splitPayments } from "@/lib/payments";
 import { payments as countPayments } from "@/lib/plural";
+import { RECEIPT_TYPES } from "@/lib/receipt";
 import type { DealChoices } from "@/server/domain/sales";
 import { Dialog, useToast } from "@/ui/overlays";
 import { Button, Field, Input, Select, Textarea } from "@/ui/primitives";
@@ -214,7 +215,7 @@ function Win({ open, subject, choices, close, kind }: One & { kind: keyof typeof
               إيصال الدفع
               <input
                 type="file"
-                accept="image/png,image/jpeg,image/webp,application/pdf"
+                accept={RECEIPT_TYPES}
                 onChange={(e) => {
                   setReceipt(e.target.files?.[0] ?? null);
                   setProblem(null);

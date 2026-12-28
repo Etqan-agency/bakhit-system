@@ -22,6 +22,7 @@ import type { Gap } from "@/lib/journey";
 import { SLOT, type Slot } from "@/lib/labels";
 import { NOTE_KIND } from "@/lib/needs";
 import { displayPhone } from "@/lib/phone";
+import { RECEIPT_TYPES } from "@/lib/receipt";
 import type { CustomerFile, customerFiles } from "@/server/domain/customer-file";
 import { Switch, Tabs } from "@/ui/interactive";
 import { Menu } from "@/ui/menu";
@@ -553,6 +554,7 @@ export function Files({ file, files }: { file: CustomerFile; files: StoredFile[]
       <input
         type="file"
         multiple={!receipt}
+        accept={receipt ? RECEIPT_TYPES : undefined}
         disabled={busy}
         onChange={(e) => {
           upload(e.target.files, receipt).then(() => {

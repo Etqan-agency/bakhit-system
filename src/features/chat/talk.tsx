@@ -21,6 +21,7 @@ import { BackToRooms, RoomFace } from "./frame";
 
 const SILENT = {
   handed_over: "العميل بقى مع حد تاني. تقدر تقرا كل اللي اتقال هنا، من غير كتابة.",
+  switched_off: "الحساب ده متوقف، فمفيش حد هيقرا رسالة جديدة. اللي اتقال قبل كده فاضل هنا.",
   not_member: "بتقرا من غير ما تكون في الغرفة. الكتابة للمسؤولين عن العميل.",
 };
 /** Messages of one person within this time stand together under one name. */
@@ -75,11 +76,13 @@ export function Talk({ talk, at, older }: { talk: Conversation; at?: string; old
           <small>
             {talk.presence
               ? PRESENCE[talk.presence]
-              : posts
-                ? "بتوصل لكل الموظفين"
-                : talk.customerId
-                  ? "غرفة الفريق. العميل مش بيشوفها"
-                  : `أنت و${countPeople(talk.people.length)}`}
+              : talk.kind === "direct"
+                ? "الحساب متوقف"
+                : posts
+                  ? "بتوصل لكل الموظفين"
+                  : talk.customerId
+                    ? "غرفة الفريق. العميل مش بيشوفها"
+                    : `أنت و${countPeople(talk.people.length)}`}
           </small>
         </div>
         <IconButton icon={Info} label="تفاصيل المحادثة" onClick={() => setDetails(true)} />

@@ -12,6 +12,8 @@ import {
   deals,
   events,
   files,
+  leaves,
+  messages,
   notifications,
   reminders,
   roomMembers,
@@ -47,7 +49,7 @@ import {
   wakeNeeds,
 } from "@/server/domain/needs";
 import { readAllNotices } from "@/server/domain/notices";
-import { setPresence } from "@/server/domain/people";
+import { actorOf, setPresence } from "@/server/domain/people";
 import { subscribe } from "@/server/live";
 import { actorFor } from "./actor";
 
@@ -151,6 +153,34 @@ describe("the room of a customer", () => {
     expect(await inList(accounts, roomId)).toMatchObject({ unread: 0 });
     expect(await unreadRooms(accounts)).toBe(before);
   });
+  test("a substitute has news from the rooms of the colleague on leave, and leaves the colleague's own alone", async () => {
+    const { roomId } = await add({ operations: operator, account_manager: accounts });
+    await say(accounts, roomId, "قبل الإجازة");
+    const today = cairoDay();
+    await db.update(messages).set({ createdAt: sql`now() - interval '3 days'` }).where(eq(messages.roomId, roomId));
+    const [leave] = await db
+      .insert(leaves)
+      .values({ userId: operator.id, substituteId: seller2.id, startsOn: today, endsOn: today })
+      .returning();
+    const mate = (await actorOf(seller2.id)) as Actor;
+    const before = await unreadRooms(mate);
+    expect(await inList(mate, roomId)).toMatchObject({ member: false, unread: 0 });
+    await say(accounts, roomId, "مين معايا؟");
+    expect(await inList(mate, roomId)).toMatchObject({ unread: 1 });
+    expect(await unreadRooms(mate)).toBe(before + 1);
+    // The general manager reads the same room and is still told nothing.
+    expect(await inList(gm, roomId)).toMatchObject({ unread: 0 });
+    await readRoom(mate, roomId);
+    expect(await inList(mate, roomId)).toMatchObject({ unread: 0 });
+    expect(await unreadRooms(mate)).toBe(before);
+    await say(mate, roomId, "أنا مكانها");
+    // What was said in the room since they were in it, whoever read it meanwhile.
+    expect(await inList(operator, roomId)).toMatchObject({ unread: 2 });
+    expect((await roomDetails(accounts, roomId))?.members.map((m) => m.id)).not.toContain(mate.id);
+    await db.delete(leaves).where(eq(leaves.id, leave?.id as string));
+    await say(accounts, roomId, "رجعت؟");
+    expect(await inList((await actorOf(seller2.id)) as Actor, roomId)).toBeUndefined();
+  });
   test("a mention reaches whoever can read the room, and opening it settles it", async () => {
     const { customerId, roomId } = await add({ operations: operator, account_manager: accounts });
     await say(operator, roomId, `@${accounts.name} شوفي`, [accounts.id, seller.id, operator.id, accounts.id]);
@@ -191,6 +221,22 @@ describe("private talks and groups", () => {
     expect((await searchChat(gm, "كلمة سر")).messages).toEqual([]);
     expect((await searchChat(seller2, "كلمه سر")).messages).toHaveLength(1);
     await expect(openDirect(seller, seller.id)).rejects.toThrow();
+  });
+  test("nobody writes to an account that was switched off, and what was said stays", async () => {
+    const [left] = await db
+      .insert(users)
+      .values({ name: "زميل مشي", email: `left.${crypto.randomUUID()}@example.com`, status: "active" })
+      .returning();
+    const id = left?.id as string;
+    const room = await openDirect(seller, id);
+    await say(seller, room, "سلام");
+    expect(await open(seller, room)).toMatchObject({ canPost: true, silent: null, presence: "available" });
+    await db.update(users).set({ status: "disabled" }).where(eq(users.id, id));
+    const talk = await open(seller, room);
+    expect(talk).toMatchObject({ canPost: false, silent: "switched_off", presence: null, title: "زميل مشي" });
+    expect(talk?.messages).toHaveLength(1);
+    await expect(say(seller, room, "لسه هنا؟")).rejects.toThrow("متوقف");
+    expect(await inList(seller, room)).toMatchObject({ presence: null });
   });
   test("BR-16: only the general manager opens a group and changes who is in it", async () => {
     await expect(saveGroup(boss, { name: "قسمي", userIds: [accounts.id] })).rejects.toThrow("صلاحياتك");

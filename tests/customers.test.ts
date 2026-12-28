@@ -272,6 +272,16 @@ describe("who is responsible", () => {
   test("sales leads are handed out, never claimed", async () => {
     await expect(claimSlot(manager, { customerId: await add(manager), slot: "sales" })).rejects.toThrow();
   });
+  test("nobody takes up getting a customer ready once that is over", async () => {
+    const accounts = await actorFor("accounts");
+    const id = await add(manager);
+    await db.update(customers).set({ stage: "subscription" }).where(eq(customers.id, id));
+    const slot = async () => (await customerFile(accounts, id))?.slots.find((s) => s.slot === "onboarding");
+    expect(await slot()).toMatchObject({ owner: null, claimable: false });
+    await expect(claimSlot(accounts, { customerId: id, slot: "onboarding" })).rejects.toThrow("خلص");
+    await db.update(customers).set({ stage: "onboarding" }).where(eq(customers.id, id));
+    expect(await slot()).toMatchObject({ claimable: true });
+  });
   test("a manager only picks from their own department", async () => {
     const names = (await listAssignees(manager)).map((p) => p.id);
     expect(names).toContain(seller.id);

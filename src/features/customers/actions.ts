@@ -43,7 +43,7 @@ export const search = action(searchText, searchCustomers);
 export const create = action(
   z.object({
     name: name("اسم العميل"),
-    source: z.enum(keys(SOURCE)),
+    source: z.enum(keys(SOURCE), "اختار العميل جه منين."),
     contactName: name("اسم جهة الاتصال"),
     phone,
     serviceIds: z.array(z.uuid()),

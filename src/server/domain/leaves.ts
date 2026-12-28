@@ -1,9 +1,9 @@
-import { and, asc, eq, gte, isNotNull, lte, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { addDays, cairoDay } from "@/lib/dates";
 import { type Actor, can } from "@/lib/policy";
 import { type Db, db } from "../db";
-import { leaves, users } from "../db/schema";
+import { leaves, notifications, users } from "../db/schema";
 import { assertCan, DomainError } from "../errors";
 import { recordEvent } from "../events/record";
 import { notify } from "./notices";
@@ -17,6 +17,12 @@ export const standInsToday = (conn: Db = db, today = cairoDay()) =>
     .from(leaves)
     .innerJoin(users, eq(users.id, leaves.userId))
     .where(and(on(today), isNotNull(leaves.substituteId)));
+
+/** Somebody, and whoever does their work today */
+export async function withStandIn(conn: Db, userId: string, today = cairoDay()) {
+  const [away] = (await standInsToday(conn, today)).filter((s) => s.userId === userId);
+  return [userId, away?.substituteId].filter((id) => typeof id === "string");
+}
 
 /** Everyone on leave today (BR-18) */
 export const awayToday = (conn: Db = db, today = cairoDay()) =>
@@ -133,8 +139,34 @@ export async function cancelLeave(actor: Actor, id: string) {
     } else {
       await tx.delete(leaves).where(eq(leaves.id, id));
     }
-    const { startsOn, endsOn } = leave;
-    const data = { userId: person.id, name: person.name, startsOn, endsOn };
+    const { startsOn, endsOn, substituteId } = leave;
+    const span = { startsOn, endsOn };
+    const data = { userId: person.id, name: person.name, ...span };
     await recordEvent(tx, { type: "leave.removed", actorId: actor.id, data });
+    // What they were told before is not true any more.
+    const told = substituteId ? [person.id, substituteId] : [person.id];
+    await tx
+      .update(notifications)
+      .set({ readAt: new Date() })
+      .where(
+        and(
+          inArray(notifications.userId, told),
+          inArray(notifications.type, ["leave.added", "leave.cover"]),
+          isNull(notifications.readAt),
+          sql`${notifications.data} @> ${JSON.stringify(span)}::jsonb`,
+        ),
+      );
+    const early = startsOn < today;
+    await notify(tx, actor, [person.id], {
+      type: "leave.removed",
+      customerId: null,
+      data: { by: actor.name, ...span, early },
+    });
+    await notify(tx, actor, [substituteId], {
+      type: "leave.uncovered",
+      customerId: null,
+      data: { name: person.name, ...span, early },
+      important: true,
+    });
   });
 }

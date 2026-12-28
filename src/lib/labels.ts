@@ -115,5 +115,9 @@ export const NEEDS: Record<Stage, Slot[]> = {
   done: [],
 };
 
+/** Getting a customer ready is over once they moved on: nobody takes it up any more. */
+export const isOver = (slot: Slot, stage: Stage) =>
+  slot === "onboarding" && stage !== "sales" && stage !== "onboarding";
+
 /** Where operations works: tasks and issues exist only here. */
 export const WORKING: Stage[] = ["operations", "subscription", "one_time"];

@@ -15,6 +15,11 @@ export type NoticeData = {
   nudge: { by: string; text: string | null };
   "leave.added": { by: string; startsOn: string; endsOn: string; substitute: string | null };
   "leave.cover": { name: string; startsOn: string; endsOn: string };
+  /** `early`: it had begun, and the days that were taken stay */
+  "leave.removed": { by: string; startsOn: string; endsOn: string; early: boolean };
+  "leave.uncovered": { name: string; startsOn: string; endsOn: string; early: boolean };
+  /** a customer who is already ours */
+  "lead.repeated": Record<string, never>;
   /** `waited` null: several at once, and `what` says how many. `leads`: may open the list of all of them. */
   "deadline.passed": { what: string; waited: string | null; who: string | null; leads: boolean };
   "time.forgotten": { day: string; at: string };
@@ -46,6 +51,10 @@ const sentences: { [K in NoticeType]: (d: NoticeData[K]) => string } = {
   nudge: (d) => (d.text ? `${d.by} بيفكّرك: ${d.text}` : `${d.by} بيفكّرك تبص على شغل النهارده`),
   "leave.added": (d) => `${d.by} سجّل إجازتك ${span(d)}${d.substitute ? `، وبديلك ${d.substitute}` : ""}`,
   "leave.cover": (d) => `إنت بديل ${d.name} ${span(d)}. شغله هيظهر عندك وقتها`,
+  "leave.removed": (d) => (d.early ? `${d.by} أنهى إجازتك ${span(d)} بدري` : `${d.by} لغى إجازتك ${span(d)}`),
+  "leave.uncovered": (d) =>
+    `إجازة ${d.name} ${span(d)} ${d.early ? "خلصت بدري" : "اتلغت"}، فشغله ${d.early ? "رجعله" : "هيفضل معاه"}`,
+  "lead.repeated": () => "العميل ده بعت طلب جديد من الموقع. كلّمه وشوف محتاج إيه",
   "deadline.passed": (d) =>
     d.waited
       ? `عدّى وقته: ${d.what}${d.who ? `، مع ${d.who}` : ""}. بقاله ${d.waited}`

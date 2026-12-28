@@ -125,6 +125,24 @@ describe("a payment", () => {
     expect((await paymentsOf(accounts, customerId))[0]).toMatchObject({ remindedBy: accounts.name });
     await confirmPayment(manager, got);
   });
+  test("a manager does not declare the money of a customer they follow themselves", async () => {
+    const { customerId, refs } = await add([today, addDays(today, 30)], { account_manager: manager });
+    const [one, two] = refs as [Ref, Ref];
+    const got = { ...one, receivedOn: today, method: "كاش" };
+    expect((await paymentsOf(manager, customerId)).map((p) => p.may)).toEqual(
+      Array(2).fill({ remind: true, confirm: false }),
+    );
+    await expect(confirmPayment(manager, got)).rejects.toThrow("صلاحياتك");
+    await confirmPayment(collector, got);
+    await expect(revertPayment(manager, one)).rejects.toThrow("صلاحياتك");
+    await confirmPayment(gm, { ...two, receivedOn: today, method: "كاش" });
+    // Somebody else's customer in their department is still theirs to confirm.
+    const { customerId: other } = await add([today]);
+    expect((await paymentsOf(manager, other))[0]?.may.confirm).toBe(true);
+    // Doing the work of whoever follows the customer is following the customer.
+    const standing = { ...manager, covers: [accounts.id] };
+    expect((await paymentsOf(standing, other))[0]?.may.confirm).toBe(false);
+  });
   test("a payment is only reached through its own customer", async () => {
     const [mine, other] = [await add([today]), await add([today], { sales: seller })];
     const mixed = { customerId: mine.customerId, id: other.refs[0].id };

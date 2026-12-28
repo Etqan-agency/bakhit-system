@@ -328,20 +328,24 @@ export async function listInvitations(actor: Actor) {
 }
 export type InvitationRow = Awaited<ReturnType<typeof listInvitations>>[number];
 
+/** An invitation lets somebody in without an approval, so it takes whoever could have given one. */
+function mayVouch(actor: Actor, email: string) {
+  if (!can(actor, "user.approve", { isCompanyEmail: isCompanyEmail(email), emailVerified: true }))
+    throw new DomainError("البريد ده مش من بريد الشركة، فالمدير العام بس يقدر يدعي صاحبه.");
+}
 export type NewInvitation = { name: string; email: string; departmentId: string; functions: JobFunction[] };
 /** Always as "employee". Whoever proves the address is theirs is in without waiting for an approval. */
 export async function invite(actor: Actor, input: NewInvitation) {
   assertCan(actor, "user.invite", { departmentId: input.departmentId });
   const email = input.email.toLowerCase();
+  mayVouch(actor, email);
   const back = await db.transaction(async (tx) => {
     const [known] = await tx.select().from(users).where(eq(users.email, email)).for("update");
     if (known?.status === "pending")
       throw new DomainError(`${known.name} عمل حساب خلاص، ومستني موافقتك في «الموظفين».`);
-    // Somebody whose request was refused: inviting them takes that back, by whoever could have accepted them.
+    // Somebody whose request was refused: inviting them takes that back.
     const refused = known?.status === "disabled" && !known.approvedAt;
     if (known && !refused) throw new DomainError(`البريد ده متسجّل باسم ${known.name}.`);
-    if (known && !can(actor, "user.approve", { isCompanyEmail: isCompanyEmail(email), emailVerified: true }))
-      throw new DomainError(`طلب ${known.name} اترفض قبل كده. المدير العام بس يقدر يدعيه تاني.`);
     // One that ran out but was not marked yet would block the new one.
     await tx
       .update(invitations)
@@ -372,6 +376,7 @@ export async function resendInvitation(actor: Actor, id: string) {
     const [found] = await tx.select().from(invitations).where(openInvitation(id)).for("update");
     if (!found) throw new DomainError("الدعوة دي مش شغالة.");
     assertCan(actor, "user.invite", found);
+    mayVouch(actor, found.email);
     const other = await tx.$count(
       invitations,
       and(eq(invitations.email, found.email), eq(invitations.status, "pending"), ne(invitations.id, id)),

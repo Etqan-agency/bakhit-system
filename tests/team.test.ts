@@ -5,6 +5,7 @@ import { addDays, cairoDay } from "@/lib/dates";
 import { visibleNav } from "@/lib/nav";
 import type { Actor } from "@/lib/policy";
 import { can } from "@/lib/policy";
+import { spanOf } from "@/lib/span";
 import { notNow } from "@/lib/work";
 import { db, pool } from "@/server/db";
 import {
@@ -18,15 +19,17 @@ import {
   services,
   settings,
   snoozes,
+  subscriptions,
   tasks,
   userFunctions,
   users,
 } from "@/server/db/schema";
 import { addEntry, catalog, moveEntry, renameEntry, switchEntry } from "@/server/domain/catalog";
+import { companyFigures } from "@/server/domain/company";
 import { customerScope } from "@/server/domain/customers";
 import { dayOf, MORNING, weekOfWork } from "@/server/domain/day";
 import { addLeave, cancelLeave, listLeaves } from "@/server/domain/leaves";
-import { snooze } from "@/server/domain/needs";
+import { needsYou, snooze } from "@/server/domain/needs";
 import { myTasks, operationsDesk } from "@/server/domain/operations";
 import {
   acceptInvitation,
@@ -173,6 +176,22 @@ describe("leaves", () => {
     await cancelLeave(boss, row?.id as string);
     await disableMember(boss, mate.id);
   });
+  test("both hear that it was called off, and are not told the old news any more", async () => {
+    const mate = await newcomer();
+    const away = await newcomer();
+    const bell = async (a: Actor) => (await needsYou(a)).map((x) => x.title);
+    await leave(away, 2, 4, mate);
+    expect((await bell(mate)).join()).toContain(`إنت بديل ${away.name}`);
+    const [row] = (await listLeaves(boss)).filter((l) => l.person.id === away.id);
+    await cancelLeave(boss, row?.id as string);
+    expect(await bell(mate)).toEqual([expect.stringMatching(`إجازة ${away.name}.*اتلغت`)]);
+    expect(await bell(away)).toEqual([expect.stringMatching("لغى إجازتك")]);
+    await db.insert(leaves).values({ userId: away.id, substituteId: mate.id, ...span(-1, 3) });
+    const [begun] = (await listLeaves(boss)).filter((l) => l.person.id === away.id);
+    await cancelLeave(boss, begun?.id as string);
+    expect((await bell(mate)).join()).toContain("خلصت بدري");
+    expect((await bell(away)).join()).toContain("أنهى إجازتك");
+  });
   test("one that began keeps the days that were taken", async () => {
     await db.insert(leaves).values({ userId: technical.id, ...span(-3, 3) });
     const [row] = (await listLeaves(boss)).filter((l) => l.person.id === technical.id);
@@ -277,7 +296,7 @@ describe("people", () => {
 
 describe("invitations", () => {
   const departmentId = () => operator.departmentId as string;
-  const address = () => `invite-${Math.random().toString(36).slice(2)}@example.com`;
+  const address = () => `invite-${Math.random().toString(36).slice(2)}@abdallah-bakhit.com`;
   const find = async (email: string) => (await db.select().from(invitations).where(eq(invitations.email, email)))[0];
   test("once invited and verified, they are in without an approval", async () => {
     const email = address();
@@ -321,6 +340,22 @@ describe("invitations", () => {
     await expect(invite(boss, input)).rejects.toThrow();
     await expect(invite(gm, { ...input, email: seller.email })).rejects.toThrow("متسجّل");
   });
+});
+
+test("an address outside the company is invited by the general manager only", async () => {
+  const email = `qa.${randomUUID()}@example.com`;
+  const input = {
+    name: "من بره",
+    email,
+    departmentId: boss.departmentId as string,
+    functions: ["operations" as const],
+  };
+  await expect(invite(boss, input)).rejects.toThrow("المدير العام بس");
+  expect(await db.$count(invitations, eq(invitations.email, email))).toBe(0);
+  await invite(gm, input);
+  const [made] = await db.select().from(invitations).where(eq(invitations.email, email));
+  await expect(resendInvitation(boss, made?.id as string)).rejects.toThrow("المدير العام بس");
+  await revokeInvitation(boss, made?.id as string);
 });
 
 describe("somebody who was refused", () => {
@@ -385,6 +420,19 @@ describe("the board", () => {
     const after = await dayOf(operator);
     expect(after.work.some((w) => w.id === task?.id)).toBe(false);
     expect(after.done).toBe(before.done + 1);
+  });
+  test("counts a term that runs whatever stage the customer is in, like the company's figures", async () => {
+    const running = async () => (await weekOfWork(gm)).find((c) => c.key === "active")?.value;
+    const before = (await running()) as number;
+    const { id } = await customer();
+    const [plan] = await db.select().from(plans).where(eq(plans.key, "monthly"));
+    const term = { customerId: id, planId: plan?.id as string, value: 100_000, paidOn: today };
+    await db.insert(subscriptions).values(term);
+    expect(await running()).toBe(before);
+    await db.update(subscriptions).set(span(0, 29)).where(eq(subscriptions.customerId, id));
+    expect(await running()).toBe(before + 1);
+    expect((await companyFigures(gm, spanOf("month", today))).recurring.now.customers).toBe(before + 1);
+    await db.delete(subscriptions).where(eq(subscriptions.customerId, id));
   });
   test("three counters for everyone", async () => {
     for (const a of [gm, boss, operator, seller, viewer]) expect(await weekOfWork(a)).toHaveLength(3);

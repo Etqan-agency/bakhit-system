@@ -33,7 +33,8 @@ import {
 import { assertCan, DomainError } from "../errors";
 import { recordEvent } from "../events/record";
 import { changeCustomer, currentDeal, currentTerm, customerScope, moveTo, unsolved } from "./customers";
-import { type Upload, withUpload } from "./files";
+import { mustShow, type Upload, withUpload } from "./files";
+import { standInsToday } from "./leaves";
 import { notify } from "./notices";
 import { checkTerms, planPayments, type Terms, thePlan } from "./sales";
 
@@ -136,7 +137,7 @@ export async function closeRefused(today = cairoDay()) {
   return { closed };
 }
 
-/** BR-08, every morning: 30, 15 and 7 days ahead, to the account manager and nobody else. Each warning goes out once. */
+/** BR-08, every morning: 30, 15 and 7 days ahead, to the account manager, whoever stands in for them, and nobody else. Each warning goes out once. */
 export async function alertRenewals(today = cairoDay()) {
   const ending = await db
     .select({
@@ -158,6 +159,7 @@ export async function alertRenewals(today = cairoDay()) {
         sql`${term.endsOn} between ${today}::date and ${today}::date + ${sql.raw(String(RENEWAL_ALERTS[0]))}`,
       ),
     );
+  const standIns = await standInsToday(db, today);
   let sent = 0;
   await db.transaction(async (tx) => {
     for (const { customerId, subscriptionId, startsOn, endsOn, userId } of ending) {
@@ -165,19 +167,22 @@ export async function alertRenewals(today = cairoDay()) {
       const left = daysBetween(today, endsOn);
       const milestone = alertFor(left, firstAlert(startsOn, endsOn));
       if (!milestone) continue;
-      const already = await tx.$count(
-        notifications,
-        and(
-          eq(notifications.userId, userId),
-          eq(notifications.type, "renewal.due"),
-          sql`${notifications.data} @> ${JSON.stringify({ subscriptionId, milestone, endsOn })}::jsonb`,
-        ),
+      const told = await tx
+        .select({ userId: notifications.userId })
+        .from(notifications)
+        .where(
+          and(
+            eq(notifications.type, "renewal.due"),
+            sql`${notifications.data} @> ${JSON.stringify({ subscriptionId, milestone, endsOn })}::jsonb`,
+          ),
+        );
+      const to = [userId, ...standIns.filter((s) => s.userId === userId).map((s) => s.substituteId)].filter(
+        (id) => !told.some((t) => t.userId === id),
       );
-      if (already) continue;
       const data = { subscriptionId, milestone, endsOn, left };
       const important = milestone === RENEWAL_ALERTS[2];
-      await notify(tx, null, [userId], { type: "renewal.due", customerId, data, important });
-      sent++;
+      await notify(tx, null, to, { type: "renewal.due", customerId, data, important });
+      sent += to.length;
     }
   });
   return { sent };
@@ -219,6 +224,7 @@ export type Renewal = Terms & { endsOn: string };
 /** A new term with its own deal and payments. The dates are known, so it is locked from the start (BR-06). */
 export async function renewSubscription(actor: Actor, input: Renewal, receipt: Upload) {
   checkTerms(input);
+  mustShow(receipt);
   const { customerId, planId, value, paidOn, payments, endsOn } = input;
   const renew = async (tx: Tx, file: { id: string }) => {
     const current = await renewable(tx, customerId);

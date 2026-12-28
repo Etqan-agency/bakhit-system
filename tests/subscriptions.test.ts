@@ -11,6 +11,7 @@ import {
   deals,
   events,
   instalments,
+  leaves,
   monthlyReports,
   notifications,
   onboardings,
@@ -180,6 +181,19 @@ describe("BR-08: warnings", () => {
     expect(sent.map((x) => x.data.milestone).sort()).toEqual([15, 30, 7]);
     expect(new Set(sent.map((x) => x.userId))).toEqual(new Set([accounts.id]));
     expect(sent.filter((x) => x.important).map((x) => x.data.milestone)).toEqual([7]);
+  });
+  test("whoever stands in for the account manager hears it as well, also when the leave begins later", async () => {
+    const id = await add({ startsOn: addDays(today, -60), endsOn: addDays(today, 30) });
+    await alertRenewals(today);
+    const days = { startsOn: addDays(today, 1), endsOn: addDays(today, 3) };
+    const [leave] = await db
+      .insert(leaves)
+      .values({ userId: accounts.id, substituteId: clerk.id, ...days })
+      .returning();
+    for (const day of [1, 1, 2]) await alertRenewals(addDays(today, day));
+    await db.delete(leaves).where(eq(leaves.id, leave?.id as string));
+    const sent = await noticesOf(id, "renewal.due");
+    expect(sent.map((x) => x.userId).sort()).toEqual([accounts.id, clerk.id].sort());
   });
   test("silence once the customer refused or renewed", async () => {
     const refused = await add({ endsOn: addDays(today, 5), renewal: "refused" });

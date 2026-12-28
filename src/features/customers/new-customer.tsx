@@ -101,7 +101,7 @@ export function NewCustomer({ services, people }: Props) {
               />
             </Field>
             <Field label="جه منين">
-              <Select name="source" label="جه منين" options={Object.entries(SOURCE)} />
+              <Select name="source" label="جه منين" required options={[["", "اختار"], ...Object.entries(SOURCE)]} />
             </Field>
             {sellers.length > 0 && (
               <Field label="مسؤول المبيعات">
