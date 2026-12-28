@@ -1,6 +1,5 @@
 import { AtSign } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import styles from "@/features/chat/chat.module.css";
 import { BackToRooms } from "@/features/chat/frame";
 import { NeedList } from "@/features/needs/needs";
@@ -12,6 +11,7 @@ import { deskOf } from "@/server/desk";
 import { mentionsOf } from "@/server/domain/chat";
 import { promised } from "@/server/domain/needs";
 import { myTasks } from "@/server/domain/operations";
+import Link from "@/ui/link";
 import { EmptyState } from "@/ui/primitives";
 
 export const metadata: Metadata = { title: "إشاراتي ومهامي" };

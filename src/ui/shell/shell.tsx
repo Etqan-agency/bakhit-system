@@ -1,12 +1,12 @@
 "use client";
 import { animate, motion, useMotionValue, useTransform } from "motion/react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useSignOut } from "@/features/auth/use-sign-out";
 import { visibleNav } from "@/lib/nav";
 import type { Actor } from "@/lib/policy";
 import type { Desk } from "@/server/desk";
+import Link from "@/ui/link";
 import { Logo } from "../brand";
 import { useSize, useViewport } from "../hooks";
 import { Live } from "../live";

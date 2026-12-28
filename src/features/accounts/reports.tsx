@@ -1,11 +1,11 @@
 "use client";
 import { Copy, FileText, Save, Send, Undo2 } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatDay, formatMonth } from "@/lib/dates";
 import { REPORT, type ReportStatus } from "@/lib/labels";
 import { REPORT_PARTS, type ReportText, reportLetter } from "@/lib/report";
 import type { ReportRow } from "@/server/domain/reports";
+import Link from "@/ui/link";
 import { Dialog } from "@/ui/overlays";
 import { Button, Chip, EmptyState, Field, Input, Pit, Skeleton, Textarea, type Tone } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";

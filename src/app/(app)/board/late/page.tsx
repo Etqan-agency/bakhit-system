@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { LateTable } from "@/features/board/late";
 import { things } from "@/lib/plural";
 import { can } from "@/lib/policy";
 import { requirePage } from "@/server/auth/session";
 import { lateFor } from "@/server/domain/deadlines";
 import { Block, Page, PageHead } from "@/ui/interactive";
+import Link from "@/ui/link";
 
 export const metadata: Metadata = { title: "عدّى وقته" };
 

@@ -1,6 +1,5 @@
 import { Download, Timer } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import styles from "@/features/time/time.module.css";
 import { WeekSteps } from "@/features/time/week";
 import { cairoDay, formatWeekday } from "@/lib/dates";
@@ -9,6 +8,7 @@ import { askedWeek, formatSpan, weekDays } from "@/lib/time";
 import { requirePage } from "@/server/auth/session";
 import { type TeamWeek, teamWeek } from "@/server/domain/time";
 import { Block, Page, PageHead } from "@/ui/interactive";
+import Link from "@/ui/link";
 import { Avatar, EmptyState, Fact } from "@/ui/primitives";
 
 export const metadata: Metadata = { title: "وقت الفريق" };

@@ -1,11 +1,11 @@
 import { CircleCheckBig, Hourglass } from "lucide-react";
-import Link from "next/link";
 import { formatDay } from "@/lib/dates";
 import { SOURCE } from "@/lib/labels";
 import { formatPounds } from "@/lib/money";
 import { customers, deals, issues } from "@/lib/plural";
 import { formatWait, growth, share } from "@/lib/span";
 import type { CompanyFigures } from "@/server/domain/company";
+import Link from "@/ui/link";
 import { Avatar, Chip, Delta, EmptyState } from "@/ui/primitives";
 import styles from "./company.module.css";
 

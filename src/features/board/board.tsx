@@ -12,7 +12,6 @@ import {
   Wrench,
 } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import { NeedList } from "@/features/needs/needs";
 import { formatWeekday, greeting, timeAgo } from "@/lib/dates";
 import { describeEvent } from "@/lib/events";
@@ -25,6 +24,7 @@ import type { Counter, Day } from "@/server/domain/day";
 import type { Latest } from "@/server/domain/overview";
 import type { Clock } from "@/server/domain/time";
 import { Block, Page } from "@/ui/interactive";
+import Link from "@/ui/link";
 import { Metric } from "@/ui/metric";
 import { Chip, EmptyState, Pit } from "@/ui/primitives";
 import styles from "./board.module.css";

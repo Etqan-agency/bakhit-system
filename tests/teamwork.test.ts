@@ -101,11 +101,14 @@ describe("the room of a customer", () => {
     const { customerId, roomId } = await add({ sales: seller }, "sales");
     await say(seller, roomId, "أول كلام");
     await assignCustomers(salesManager, { customerIds: [customerId], userId: seller2.id, slot: "sales" });
-    expect((await open(seller2, roomId))?.messages.map((m) => m.body)).toEqual(["أول كلام"]);
+    const taken = await open(seller2, roomId);
+    expect(taken?.messages.map((m) => m.body)).toEqual(["أول كلام"]);
+    // The name leads to the file only for whoever may open it.
+    expect(taken).toMatchObject({ customerId, opens: true });
     expect(await inList(seller2, roomId)).toMatchObject({ unread: 0 });
     await say(seller2, roomId, "معاكم");
     const before = await open(seller, roomId);
-    expect(before).toMatchObject({ canPost: false, silent: "handed_over" });
+    expect(before).toMatchObject({ canPost: false, silent: "handed_over", customerId, opens: false });
     expect(before?.messages).toHaveLength(2);
     expect(await inList(seller, roomId)).toMatchObject({ unread: 0 });
     await expect(say(seller, roomId, "لسه هنا")).rejects.toThrow("الحاليين");

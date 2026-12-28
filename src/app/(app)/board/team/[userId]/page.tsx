@@ -1,6 +1,5 @@
 import { ArrowRight, Eye } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Board } from "@/features/board/board";
@@ -11,6 +10,7 @@ import { dayOf, weekOfWork } from "@/server/domain/day";
 import { latestEvents, stagesOf } from "@/server/domain/overview";
 import { viewBoard } from "@/server/domain/team";
 import { DomainError } from "@/server/errors";
+import Link from "@/ui/link";
 
 export const metadata: Metadata = { title: "لوحة موظف" };
 

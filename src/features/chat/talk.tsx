@@ -1,14 +1,15 @@
 "use client";
 import { Check, FileText, Info, Reply } from "lucide-react";
 import { motion } from "motion/react";
-import Link from "next/link";
 import { useEffect, useOptimistic, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ack } from "@/features/needs/actions";
 import { splitMentions } from "@/lib/chat";
 import { cairoDay, formatTime, formatWeekday } from "@/lib/dates";
 import { PRESENCE } from "@/lib/needs";
 import { people as countPeople } from "@/lib/plural";
 import type { Conversation, Message } from "@/server/domain/chat";
+import Link from "@/ui/link";
 import { ease } from "@/ui/motion";
 import { Avatar, Button, IconButton } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
@@ -71,7 +72,11 @@ export function Talk({ talk, at, older }: { talk: Conversation; at?: string; old
         <RoomFace room={talk} />
         <div className="duo">
           <h1 className={styles.clip}>
-            {talk.customerId ? <Link href={`/customers/${talk.customerId}`}>{talk.title}</Link> : talk.title}
+            {talk.customerId && talk.opens ? (
+              <Link href={`/customers/${talk.customerId}`}>{talk.title}</Link>
+            ) : (
+              talk.title
+            )}
           </h1>
           <small>
             {talk.presence
@@ -173,6 +178,7 @@ type AnnouncementProps = { message: Message; talk: Conversation; found: boolean;
 function Announcement({ message: m, talk, found, changes }: AnnouncementProps) {
   const { run } = useRun();
   const [replying, setReplying] = useState(false);
+  const reply = useRef<HTMLButtonElement>(null);
   return (
     <article id={`m-${m.id}`} className={styles.announcement} data-found={found}>
       <div className="between">
@@ -228,7 +234,7 @@ function Announcement({ message: m, talk, found, changes }: AnnouncementProps) {
             </Button>
           )}
           {!replying && (
-            <Button icon={Reply} onClick={() => setReplying(true)}>
+            <Button ref={reply} icon={Reply} onClick={() => setReplying(true)}>
               رد
             </Button>
           )}
@@ -240,6 +246,10 @@ function Announcement({ message: m, talk, found, changes }: AnnouncementProps) {
           people={talk.people}
           label="اكتب ردك"
           replyToId={m.id}
+          onCancel={() => {
+            flushSync(() => setReplying(false));
+            reply.current?.focus();
+          }}
           onSent={() => setReplying(false)}
         />
       )}

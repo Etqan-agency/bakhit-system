@@ -1,6 +1,5 @@
 import { CalendarClock, CircleCheckBig, Clock, Download, HandCoins, Wallet } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { PaymentGroups } from "@/features/collections/payments";
 import { cairoDay, formatDay } from "@/lib/dates";
 import { daysBetween } from "@/lib/journey";
@@ -10,6 +9,7 @@ import { can } from "@/lib/policy";
 import { requirePage } from "@/server/auth/session";
 import { outstanding, received, summarise } from "@/server/domain/collections";
 import { Bars, Block, Page, PageHead } from "@/ui/interactive";
+import Link from "@/ui/link";
 import { Metric } from "@/ui/metric";
 import { EmptyState } from "@/ui/primitives";
 

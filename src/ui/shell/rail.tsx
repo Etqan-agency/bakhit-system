@@ -1,8 +1,8 @@
 "use client";
 import { Moon, Sun } from "lucide-react";
 import { type MotionValue, motion, useTransform } from "motion/react";
-import Link from "next/link";
 import type { NavSection } from "@/lib/nav";
+import Link from "@/ui/link";
 import { usePreferences } from "../preferences";
 import { type Rail as Geometry, railPath } from "./geometry";
 import { Going } from "./going";

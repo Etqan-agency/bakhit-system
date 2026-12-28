@@ -1,11 +1,11 @@
 "use client";
 import { ArrowLeft, Check, FileText, Hand, type LucideIcon, Phone, Play, Share2, UserCheck } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 import { remind } from "@/features/collections/actions";
 import { UpdateForm } from "@/features/customers/update-form";
 import { finish, solve, start } from "@/features/operations/actions";
 import type { Work, WorkKind } from "@/lib/work";
+import Link from "@/ui/link";
 import { Dialog } from "@/ui/overlays";
 import { Button } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";

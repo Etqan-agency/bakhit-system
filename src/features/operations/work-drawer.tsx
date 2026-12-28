@@ -1,10 +1,10 @@
 "use client";
 import { FolderOpen, Hand } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { claim } from "@/features/customers/actions";
 import { StageChip } from "@/features/customers/bits";
 import type { Result } from "@/server/action";
+import Link from "@/ui/link";
 import { Drawer } from "@/ui/overlays";
 import { Button, EmptyState, Skeleton } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";

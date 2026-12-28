@@ -1,11 +1,11 @@
 "use client";
 import { ChevronLeft, ChevronRight, ClockAlert, ClockPlus, Pencil, Timer, Trash2 } from "lucide-react";
-import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { addDays, cairoDay, formatDay, formatTime, formatWeekday } from "@/lib/dates";
 import { cairoTime, formatSpan } from "@/lib/time";
 import type { PersonWeek } from "@/server/domain/time";
 import { Block } from "@/ui/interactive";
+import Link from "@/ui/link";
 import { Dialog } from "@/ui/overlays";
 import { Button, Chip, EmptyState, Field, Input } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";

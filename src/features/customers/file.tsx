@@ -11,7 +11,6 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type DragEvent, useState } from "react";
 import { doneReminder } from "@/features/needs/actions";
@@ -25,6 +24,7 @@ import { displayPhone } from "@/lib/phone";
 import { RECEIPT_TYPES } from "@/lib/receipt";
 import type { CustomerFile, customerFiles } from "@/server/domain/customer-file";
 import { Switch, Tabs } from "@/ui/interactive";
+import Link from "@/ui/link";
 import { Menu } from "@/ui/menu";
 import { Dialog, useToast } from "@/ui/overlays";
 import { Avatar, Button, Chip, EmptyState, Field, IconButton, Input, Pit } from "@/ui/primitives";

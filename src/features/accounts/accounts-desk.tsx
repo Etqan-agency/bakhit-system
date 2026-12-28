@@ -11,7 +11,6 @@ import {
   RefreshCw,
   UserPlus,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { claim } from "@/features/customers/actions";
@@ -27,6 +26,7 @@ import type { ReportRow } from "@/server/domain/reports";
 import type { DealChoices } from "@/server/domain/sales";
 import type { AccountRow, IncompleteRow } from "@/server/domain/subscriptions";
 import { Block, Keys, Tabs } from "@/ui/interactive";
+import Link from "@/ui/link";
 import { ActionsHead, Button, Chip, EmptyState } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import styles from "./accounts.module.css";

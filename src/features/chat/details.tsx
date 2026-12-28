@@ -1,6 +1,5 @@
 "use client";
 import { FileText, Pencil } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { LeftChip } from "@/features/accounts/renewal";
 import { Due } from "@/features/operations/tasks";
@@ -8,6 +7,7 @@ import { formatDay } from "@/lib/dates";
 import { STAGE } from "@/lib/labels";
 import { PRESENCE } from "@/lib/needs";
 import type { Conversation, RoomDetails } from "@/server/domain/chat";
+import Link from "@/ui/link";
 import { Drawer } from "@/ui/overlays";
 import { Face } from "@/ui/presence";
 import { Button, Chip, Skeleton } from "@/ui/primitives";

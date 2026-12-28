@@ -1,6 +1,5 @@
 "use client";
 import { CalendarClock, Check, CircleCheckBig, ListPlus, Plus, Timer, Trash2, Undo2 } from "lucide-react";
-import Link from "next/link";
 import { type ReactNode, useOptimistic, useState } from "react";
 import { time } from "@/features/time/actions";
 import { cairoDay, formatDay } from "@/lib/dates";
@@ -9,6 +8,7 @@ import { WORKING } from "@/lib/labels";
 import { tasks as countTasks, days } from "@/lib/plural";
 import type { CustomerFile } from "@/server/domain/customer-file";
 import type { CustomerTasks, MyTask, TaskTarget } from "@/server/domain/operations";
+import Link from "@/ui/link";
 import { Menu } from "@/ui/menu";
 import { Dialog } from "@/ui/overlays";
 import { Button, Chip, EmptyState, Field, Input, Select } from "@/ui/primitives";

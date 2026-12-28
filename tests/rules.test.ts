@@ -23,6 +23,11 @@ const sources = Object.fromEntries(
     .map((f) => [f, readFileSync(join("src", f), "utf8")]),
 );
 
+test("every link is the one of the app, which does not ask the server before it is pressed", () => {
+  const own = Object.keys(sources).filter((f) => /import (?!\{)[^;]*from "next\/link"/.test(sources[f] as string));
+  expect(own).toEqual(["ui/link.tsx"]);
+});
+
 describe("BR-17: internal notes never reach a customer", () => {
   test("only the board and the internal file ever read them", () => {
     const readers = Object.keys(sources).filter((f) => /\bemployeeNotes\b|employee_notes/.test(sources[f] as string));

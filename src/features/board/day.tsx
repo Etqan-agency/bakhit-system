@@ -16,13 +16,13 @@ import {
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import Link from "next/link";
 import { useState } from "react";
 import { Later } from "@/features/needs/later";
 import { TimeButton } from "@/features/time/clock";
 import { things } from "@/lib/plural";
 import { type DigestLine, timedBy, type Work, type WorkKind } from "@/lib/work";
 import type { Clock } from "@/server/domain/time";
+import Link from "@/ui/link";
 import { ease, spring } from "@/ui/motion";
 import { Button, Chip, IconButton, Pit } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";

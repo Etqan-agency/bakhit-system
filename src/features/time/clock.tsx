@@ -1,11 +1,11 @@
 "use client";
 import { CirclePlay, CircleStop, LogOut, Timer } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import Link from "next/link";
 import { Popover } from "radix-ui";
 import { useState } from "react";
 import { formatTime } from "@/lib/dates";
 import type { Clock as ClockState } from "@/server/domain/time";
+import Link from "@/ui/link";
 import { Button } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import { end, start, stopTiming, time } from "./actions";

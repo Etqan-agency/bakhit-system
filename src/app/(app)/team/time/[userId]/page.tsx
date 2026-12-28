@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { PersonWeekView, WeekSteps } from "@/features/time/week";
@@ -7,6 +6,7 @@ import { askedWeek, formatSpan } from "@/lib/time";
 import { requirePage } from "@/server/auth/session";
 import { weekOfPerson } from "@/server/domain/time";
 import { Block, Page } from "@/ui/interactive";
+import Link from "@/ui/link";
 import { Fact } from "@/ui/primitives";
 
 export const metadata: Metadata = { title: "وقت موظف" };
