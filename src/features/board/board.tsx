@@ -137,7 +137,7 @@ export function Board({ user, day, needs, week, latest, stages, summary, timer, 
               <h2>
                 يحتاجك <small className="num">{needs.length}</small>
               </h2>
-              <NeedList needs={needs} />
+              <NeedList needs={needs} all={watching} />
             </Block>
           )}
         </div>
@@ -171,7 +171,7 @@ export function Board({ user, day, needs, week, latest, stages, summary, timer, 
                 <Pit icon={History} />
                 <span className="duo">
                   <strong>{e.customer}</strong>
-                  <small>
+                  <small suppressHydrationWarning>
                     {e.actor ?? "السيستم"} · {describeEvent(e.type, e.data)} · {timeAgo(e.at)}
                   </small>
                 </span>

@@ -9,8 +9,8 @@ import { NeedRow } from "./need-row";
 const AT_ONCE = 8;
 
 /** The list itself, in the bell and on the board. What was settled closes its gap softly. */
-export function NeedList({ needs, onLeave }: { needs: Need[]; onLeave?: () => void }) {
-  const [most, setMost] = useState(AT_ONCE);
+export function NeedList({ needs, onLeave, all }: { needs: Need[]; onLeave?: () => void; all?: boolean }) {
+  const [most, setMost] = useState(all ? Number.POSITIVE_INFINITY : AT_ONCE);
   return (
     <>
       <AnimatePresence initial={false} mode="popLayout">

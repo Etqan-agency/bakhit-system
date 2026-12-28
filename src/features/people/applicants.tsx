@@ -10,6 +10,7 @@ import { Avatar, Button, Chip, Field, Select } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import { approve, reject } from "./actions";
 import { FunctionChecks } from "./functions";
+import styles from "./people.module.css";
 
 export type Applicant = {
   id: string;
@@ -52,8 +53,8 @@ export function Applicants({ actor, applicants, departments }: Props) {
         <div key={p.id} className="stat-row wrap">
           <Avatar name={p.name} />
           <span className="duo">
-            <strong>{p.name}</strong>
-            <small>
+            <strong className={styles.email}>{p.name}</strong>
+            <small suppressHydrationWarning>
               <bdi>{p.email}</bdi> · {timeAgo(p.createdAt)}
             </small>
           </span>
@@ -68,7 +69,7 @@ export function Applicants({ actor, applicants, departments }: Props) {
               </Button>
             </>
           ) : (
-            p.emailVerified && <Chip tone="info">محتاج موافقة المدير العام</Chip>
+            p.emailVerified && <Chip tone="info">محتاج موافقة {p.isCompanyEmail ? "مدير القسم" : "المدير العام"}</Chip>
           )}
         </div>
       ))}

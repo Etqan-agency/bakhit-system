@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "
 import { cairoDay } from "@/lib/dates";
 import { isExpired, urgency } from "@/lib/journey";
 import { WORKING } from "@/lib/labels";
-import { type Actor, can } from "@/lib/policy";
+import { type Actor, can, standsFor } from "@/lib/policy";
 import { db, type Tx } from "../db";
 import {
   branches,
@@ -78,7 +78,8 @@ export async function operationsDesk(actor: Actor) {
   }));
   // BR-09: the clock is running on active subscriptions, so they come first. Expired ones wait for the renewal.
   const rank = (r: (typeof all)[number]) => (r.expired ? 2 : r.endsOn ? 0 : 1);
-  const mine = all.filter((r) => r.owner?.id === actor.id);
+  const people = standsFor(actor);
+  const mine = all.filter((r) => r.owner && people.includes(r.owner.id));
   const startable = mine.filter((r) => !r.expired);
   const places = await db
     .select({ id: branches.id, name: branches.name, customerId: branches.customerId })
@@ -99,7 +100,7 @@ export async function operationsDesk(actor: Actor) {
     })),
     mine: mine.sort((a, b) => b.late - a.late || b.open - a.open),
     queue: all.filter((r) => !r.owner).sort((a, b) => rank(a) - rank(b)),
-    colleagues: all.filter((r) => r.owner && r.owner.id !== actor.id),
+    colleagues: all.filter((r) => r.owner && !people.includes(r.owner.id)),
   };
 }
 type Desk = Awaited<ReturnType<typeof operationsDesk>>;
@@ -118,7 +119,7 @@ export const myTasks = (actor: Actor) =>
     .from(tasks)
     .innerJoin(customers, eq(customers.id, tasks.customerId))
     .leftJoin(branches, eq(branches.id, tasks.branchId))
-    .where(and(eq(tasks.assigneeId, actor.id), isNull(tasks.doneAt)))
+    .where(and(inArray(tasks.assigneeId, standsFor(actor)), isNull(tasks.doneAt)))
     .orderBy(sql`${tasks.dueOn} asc nulls last`, asc(tasks.createdAt));
 export type MyTask = Awaited<ReturnType<typeof myTasks>>[number];
 
@@ -138,16 +139,15 @@ export async function tasksOf(customerId: string) {
       .leftJoin(branches, eq(branches.id, tasks.branchId))
       .leftJoin(users, eq(users.id, tasks.doneBy));
   const of = eq(tasks.customerId, customerId);
-  const [open, done] = await Promise.all([
+  const finished = and(of, isNotNull(tasks.doneAt));
+  const [open, done, total] = await Promise.all([
     pick()
       .where(and(of, isNull(tasks.doneAt)))
       .orderBy(sql`${tasks.dueOn} asc nulls last`, asc(tasks.createdAt)),
-    pick()
-      .where(and(of, isNotNull(tasks.doneAt)))
-      .orderBy(desc(tasks.doneAt))
-      .limit(20),
+    pick().where(finished).orderBy(desc(tasks.doneAt)).limit(20),
+    db.$count(tasks, finished),
   ]);
-  return { open, done };
+  return { open, done, finished: total };
 }
 export type CustomerTasks = Awaited<ReturnType<typeof tasksOf>>;
 export type Task = CustomerTasks["open"][number];
@@ -176,6 +176,7 @@ export const addTask = (actor: Actor, { customerId, templateId, title, branchId,
       ? await tx.query.taskTemplates.findFirst({ where: eq(taskTemplates.id, templateId) })
       : null;
     if (templateId && !template) throw new DomainError("المهمة دي مش من المهام الجاهزة.");
+    if (template && !template.active) throw new DomainError(`مهمة «${template.name}» اتوقفت. اختار مهمة تانية.`);
     const [branch] = branchId
       ? await tx
           .select()

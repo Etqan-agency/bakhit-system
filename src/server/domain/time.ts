@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, exists, gt, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import { addDays, cairoDay, formatTime, startOf } from "@/lib/dates";
 import { type Actor, can } from "@/lib/policy";
 import { LONGEST_SHIFT, shiftSpan, weekDays, weekRange } from "@/lib/time";
@@ -163,13 +163,19 @@ export async function closeForgotten(now = new Date()) {
       const person = await lock(tx, userId);
       const shift = await open(tx, userId);
       if (!person || shift?.id !== id) return;
+      const from = shift.startedAt.toISOString();
+      const to = new Date(shift.startedAt.getTime() + FORGOTTEN_AFTER).toISOString();
+      // In each of them, not over their latest: one thing done after the limit would hide everything before it.
+      const during = (at: AnyPgColumn) => sql`${at} > ${from}::timestamptz and ${at} < ${to}::timestamptz`;
       const { rows } = await tx.execute<{ at: string | null }>(sql`select max(at) as at from (
-        select max(${events.at}) as at from ${events} where ${events.actorId} = ${userId}
-        union all select max(${activities.at}) from ${activities} where ${activities.actorId} = ${userId}
-        union all select max(${messages.createdAt}) from ${messages} where ${messages.authorId} = ${userId}
-        union all select max(${timeEntries.startedAt}) from ${timeEntries} where ${timeEntries.userId} = ${userId}
-      ) seen where at > ${shift.startedAt.toISOString()}::timestamptz
-        and at < ${new Date(shift.startedAt.getTime() + FORGOTTEN_AFTER).toISOString()}::timestamptz`);
+        select max(${events.at}) as at from ${events} where ${events.actorId} = ${userId} and ${during(events.at)}
+        union all select max(${activities.at}) from ${activities}
+          where ${activities.actorId} = ${userId} and ${during(activities.at)}
+        union all select max(${messages.createdAt}) from ${messages}
+          where ${messages.authorId} = ${userId} and ${during(messages.createdAt)}
+        union all select max(${timeEntries.startedAt}) from ${timeEntries}
+          where ${timeEntries.userId} = ${userId} and ${during(timeEntries.startedAt)}
+      ) seen`);
       // Nothing after starting: a minute, so the day still shows and asks for a look.
       const endedAt = new Date(
         Math.max(rows[0]?.at ? new Date(rows[0].at).getTime() : 0, shift.startedAt.getTime() + 60_000),
@@ -216,6 +222,20 @@ export async function correctShift(actor: Actor, { userId, shiftId, day, from, t
           .where(and(eq(shifts.id, shiftId), eq(shifts.userId, userId)))
       : [];
     if (shiftId && !before) throw new DomainError("الوقت ده مش موجود.");
+    // Hours are typed in minutes and leaving is kept to the second: 13:16 follows on a shift that ended at 13:16:30.
+    const [previous] = await tx
+      .select({ endedAt: shifts.endedAt })
+      .from(shifts)
+      .where(
+        and(
+          eq(shifts.userId, userId),
+          shiftId ? ne(shifts.id, shiftId) : undefined,
+          gt(shifts.endedAt, span.startedAt),
+          lt(shifts.endedAt, new Date(span.startedAt.getTime() + 60_000)),
+          lt(shifts.startedAt, span.startedAt),
+        ),
+      );
+    if (previous?.endedAt) span.startedAt = previous.endedAt;
     const clash = await tx.$count(
       shifts,
       and(
@@ -227,7 +247,7 @@ export async function correctShift(actor: Actor, { userId, shiftId, day, from, t
     );
     if (clash) throw new DomainError("الوقت ده داخل في وقت تاني متسجّل. عدّل التاني الأول.");
     // A running clock that is given an end stops with it.
-    if (before && !before.endedAt) await stop(tx, userId, span.endedAt);
+    if (before && !before.endedAt) await stop(tx, userId, new Date());
     const values = { ...span, forgotten: false, correctedBy: actor.id };
     if (shiftId) await tx.update(shifts).set(values).where(eq(shifts.id, shiftId));
     else await tx.insert(shifts).values({ userId, ...values });
@@ -243,7 +263,7 @@ export async function removeShift(actor: Actor, { shiftId, reason }: { shiftId: 
     assertCan(actor, "time.correct", person);
     const [gone] = await tx.delete(shifts).where(eq(shifts.id, shiftId)).returning();
     if (!gone) return;
-    if (!gone.endedAt) await stop(tx, person.id, gone.startedAt);
+    if (!gone.endedAt) await stop(tx, person.id, new Date());
     await tell(tx, actor, person, { day: dayOfShift(gone), before: describe(gone), after: null, reason });
   });
 }
@@ -264,7 +284,32 @@ async function tell(tx: Tx, actor: Actor, person: { id: string; name: string }, 
 // ---------- the week ----------
 
 const corrector = alias(users, "corrector");
-const spent = sql<number>`coalesce(sum(extract(epoch from coalesce(${timeEntries.endedAt}, now()) - ${timeEntries.startedAt})), 0) * 1000`;
+/**
+ * Nobody works on a customer outside their hours: of what the clock counted, only what lies inside the shifts as they
+ * are now. It is cut here and not in the rows, so hours that were corrected by mistake and put right lose nothing.
+ */
+const worked = db
+  .select({
+    userId: timeEntries.userId,
+    customerId: timeEntries.customerId,
+    taskId: timeEntries.taskId,
+    /** of the shift, whose day it belongs to */
+    startedAt: sql<Date>`${shifts.startedAt}`.as("shift_started_at"),
+    seconds: sql<number>`greatest(extract(epoch from
+      least(coalesce(${timeEntries.endedAt}, now()), coalesce(${shifts.endedAt}, now()))
+      - greatest(${timeEntries.startedAt}, ${shifts.startedAt})), 0)`.as("seconds"),
+  })
+  .from(timeEntries)
+  .innerJoin(
+    shifts,
+    and(
+      eq(shifts.userId, timeEntries.userId),
+      or(isNull(timeEntries.endedAt), lt(shifts.startedAt, timeEntries.endedAt)),
+      or(isNull(shifts.endedAt), gt(shifts.endedAt, timeEntries.startedAt)),
+    ),
+  )
+  .as("worked");
+const spent = sql<number>`coalesce(sum(${worked.seconds}), 0) * 1000`;
 
 /** One person's week, day by day, and what it went on. Their own, or that of somebody they lead. */
 export async function weekOfPerson(actor: Actor, userId: string, sunday: string) {
@@ -286,10 +331,10 @@ export async function weekOfPerson(actor: Actor, userId: string, sunday: string)
       .orderBy(asc(shifts.startedAt)),
     db
       .select({ customer: { id: customers.id, name: customers.name }, task: tasks.title, ms: spent.mapWith(Number) })
-      .from(timeEntries)
-      .innerJoin(customers, eq(customers.id, timeEntries.customerId))
-      .leftJoin(tasks, eq(tasks.id, timeEntries.taskId))
-      .where(and(eq(timeEntries.userId, userId), gte(timeEntries.startedAt, from), lt(timeEntries.startedAt, to)))
+      .from(worked)
+      .innerJoin(customers, eq(customers.id, worked.customerId))
+      .leftJoin(tasks, eq(tasks.id, worked.taskId))
+      .where(and(eq(worked.userId, userId), gte(worked.startedAt, from), lt(worked.startedAt, to)))
       .groupBy(customers.id, tasks.id)
       .orderBy(desc(spent)),
     leavesIn(sunday, [userId]),
@@ -373,9 +418,9 @@ export async function teamWeek(actor: Actor, sunday: string) {
       .orderBy(asc(shifts.startedAt)),
     db
       .select({ id: customers.id, name: customers.name, ms: spent.mapWith(Number) })
-      .from(timeEntries)
-      .innerJoin(customers, eq(customers.id, timeEntries.customerId))
-      .where(and(inArray(timeEntries.userId, ids), gte(timeEntries.startedAt, from), lt(timeEntries.startedAt, to)))
+      .from(worked)
+      .innerJoin(customers, eq(customers.id, worked.customerId))
+      .where(and(inArray(worked.userId, ids), gte(worked.startedAt, from), lt(worked.startedAt, to)))
       .groupBy(customers.id)
       .orderBy(desc(spent)),
     leavesIn(sunday, ids),
@@ -412,9 +457,9 @@ export type TeamWeek = Awaited<ReturnType<typeof teamWeek>>;
 export async function spentOn(customerId: string) {
   return db
     .select({ id: users.id, name: users.name, ms: spent.mapWith(Number) })
-    .from(timeEntries)
-    .innerJoin(users, eq(users.id, timeEntries.userId))
-    .where(eq(timeEntries.customerId, customerId))
+    .from(worked)
+    .innerJoin(users, eq(users.id, worked.userId))
+    .where(eq(worked.customerId, customerId))
     .groupBy(users.id)
     .orderBy(desc(spent));
 }

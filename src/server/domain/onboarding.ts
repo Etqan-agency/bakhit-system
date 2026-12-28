@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, gte, isNull, or, sql } from "drizzle-orm";
+import type { Stage } from "@/lib/labels";
 import { requirements } from "@/lib/plural";
-import { type Actor, can } from "@/lib/policy";
+import { type Actor, can, standsFor } from "@/lib/policy";
 import { db, type Tx } from "../db";
 import {
   branches,
@@ -73,10 +74,12 @@ export async function onboardingBoard(actor: Actor, { all }: { all: boolean }) {
     .orderBy(sql`${onboardings.completedAt} desc nulls first`, asc(onboardings.createdAt), asc(customers.id));
   const leads = actor.level === "gm" || actor.level === "dept_manager";
   const claims = can(actor, "slot.claim", { slot: "onboarding" });
+  const people = standsFor(actor);
+  const holds = (id: string | null | undefined) => Boolean(id && people.includes(id));
   return rows.map(({ accountManagerId, ...row }) => ({
     ...row,
     /** A hint for the buttons. The change itself is checked again. */
-    manage: leads || row.owner?.id === actor.id || accountManagerId === actor.id,
+    manage: leads || holds(row.owner?.id) || holds(accountManagerId),
     claimable: claims && !row.owner && row.column !== "complete",
   }));
 }
@@ -180,9 +183,10 @@ export const resumeOnboarding = (actor: Actor, customerId: string) =>
     await recordEvent(tx, { type: "onboarding.resumed", actorId: actor.id, customerId, data: {} });
   });
 
-/** BR-04: only with everything received. The customer moves on in the same step. */
-export const completeOnboarding = (actor: Actor, customerId: string) =>
-  changeOnboarding(actor, customerId, async (tx, onboarding) => {
+/** BR-04: only with everything received. The customer moves on in the same step. Returns the stage it moved to. */
+export async function completeOnboarding(actor: Actor, customerId: string) {
+  let stage: Stage = "operations";
+  await changeOnboarding(actor, customerId, async (tx, onboarding) => {
     mustBeRunning(onboarding);
     const missing = await tx.$count(
       onboardingRequirements,
@@ -199,10 +203,13 @@ export const completeOnboarding = (actor: Actor, customerId: string) =>
     const oneTime = plan?.months === null;
     // BR-06: the clock may have started while onboarding was still going on.
     const running = Boolean((await currentTerm(tx, customerId))?.lockedAt);
-    await moveTo(tx, customerId, oneTime ? "one_time" : running ? "subscription" : "operations");
+    stage = oneTime ? "one_time" : running ? "subscription" : "operations";
+    await moveTo(tx, customerId, stage);
     await recordEvent(tx, { type: "onboarding.completed", actorId: actor.id, customerId, data: {} });
     if (!oneTime) await keepAsAccountManager(tx, actor, customerId);
   });
+  return stage;
+}
 
 /** Whoever prepared the customer and also manages accounts simply stays. Otherwise the slot waits to be claimed. */
 async function keepAsAccountManager(tx: Tx, actor: Actor, customerId: string) {

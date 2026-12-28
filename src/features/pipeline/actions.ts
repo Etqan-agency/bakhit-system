@@ -1,7 +1,7 @@
 "use server";
 import { z } from "zod";
 import { action } from "@/server/action";
-import { change } from "@/server/change";
+import { change, refresh } from "@/server/change";
 import { customerFile } from "@/server/domain/customer-file";
 import {
   addRequirement,
@@ -50,7 +50,11 @@ export const wait = change(
   waitForCustomer,
 );
 export const resume = change(customerId, resumeOnboarding);
-export const complete = change(customerId, completeOnboarding);
+export const complete = action(customerId, async (actor, id) => {
+  const stage = await completeOnboarding(actor, id);
+  refresh();
+  return stage;
+});
 export const receive = change(requirement.extend({ received: z.boolean() }), receiveRequirement);
 export const drop = change(requirement, dropRequirement);
 export const ask = change(

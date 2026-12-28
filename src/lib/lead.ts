@@ -1,20 +1,24 @@
 import { z } from "zod";
 
-const text = (max: number) => z.string().trim().min(1).max(max);
+/** Forms send what was left empty as "", and the database refuses a zero character. Neither may lose a customer. */
+const clean = (value: unknown) => (typeof value === "string" ? value.replaceAll("\0", "").trim() : value);
+const text = (max: number) => z.preprocess(clean, z.string().min(1).max(max));
+const maybe = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => clean(value) || undefined, schema.optional()).optional();
 /** What the company website sends. README.md documents it for whoever builds the form. */
 export const leadSchema = z.object({
   /** the business */
-  name: text(120).min(2),
-  contactName: text(120).optional(),
+  name: z.preprocess(clean, z.string().min(2).max(120)),
+  contactName: maybe(z.string().max(120)),
   phone: text(40),
-  email: z.email().optional(),
+  email: maybe(z.email()),
   /** the key or the name of one of our services */
-  service: text(120).optional(),
+  service: maybe(z.string().max(120)),
   branches: z
-    .array(z.object({ name: text(120), city: text(80).optional() }))
+    .array(z.object({ name: text(120), city: maybe(z.string().max(80)) }))
     .max(100)
     .default([]),
-  message: text(2000).optional(),
+  message: maybe(z.string().max(2000)),
 });
 export type Lead = z.output<typeof leadSchema>;
 

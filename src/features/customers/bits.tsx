@@ -49,7 +49,10 @@ export const Story = ({ entries }: { entries: StoryEntry[] }) => (
         <strong>{e.title}</strong>
         {e.body && <p>{e.body}</p>}
         <small>
-          {e.actor ?? "السيستم"} · <time dateTime={e.at.toISOString()}>{timeAgo(e.at)}</time>
+          {e.actor ?? "السيستم"} ·{" "}
+          <time suppressHydrationWarning dateTime={e.at.toISOString()}>
+            {timeAgo(e.at)}
+          </time>
         </small>
       </li>
     ))}

@@ -1,11 +1,12 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
+import { cairoDay } from "@/lib/dates";
 import { type JobFunction, type Level, SLOT } from "@/lib/labels";
 import type { Presence } from "@/lib/needs";
 import { customers as countCustomers } from "@/lib/plural";
 import { type Actor, can } from "@/lib/policy";
 import { fits } from "@/lib/share";
-import { db } from "../db";
-import { departments, invitations, sessions, type UserPrefs, userFunctions, users } from "../db/schema";
+import { db, type Tx } from "../db";
+import { departments, invitations, leaves, sessions, type UserPrefs, userFunctions, users } from "../db/schema";
 import { env } from "../env";
 import { assertCan, DomainError } from "../errors";
 import { recordEvent } from "../events/record";
@@ -29,6 +30,12 @@ export async function actorOf(userId: string): Promise<Actor | null> {
   if (!user) return null;
   const { id, name, email, status, level, departmentId } = user;
   const covers = standIns.filter((s) => s.substituteId === id).map((s) => s.userId);
+  const theirs = covers.length
+    ? await db
+        .selectDistinct({ function: userFunctions.function })
+        .from(userFunctions)
+        .where(inArray(userFunctions.userId, covers))
+    : [];
   return {
     id,
     name,
@@ -38,6 +45,7 @@ export async function actorOf(userId: string): Promise<Actor | null> {
     departmentId,
     functions: functions.map((f) => f.function),
     covers,
+    coverFunctions: theirs.map((f) => f.function),
     twoFactor: user.twoFactorEnabled,
   };
 }
@@ -134,6 +142,16 @@ export async function disableMember(actor: Actor, userId: string) {
     assertCan(actor, "user.manage", person);
     const n = new Set((await held(tx, userId)).slots.map((s) => s.id)).size;
     if (n) throw new DomainError(`${person.name} لسه معاه ${countCustomers(n)}. وزّع شغله الأول.`);
+    // Without them, whoever is on leave would have customers and nobody to see to them.
+    const [covered] = await tx
+      .select({ name: users.name })
+      .from(leaves)
+      .innerJoin(users, eq(users.id, leaves.userId))
+      .where(and(eq(leaves.substituteId, userId), gte(leaves.endsOn, cairoDay())))
+      .orderBy(asc(leaves.startsOn));
+    if (covered) {
+      throw new DomainError(`${person.name} بديل ${covered.name} في الإجازة. غيّر البديل من صفحة الإجازات الأول.`);
+    }
     await leave(tx, userId);
     await tx.update(users).set({ status: "disabled" }).where(eq(users.id, userId));
     await tx.delete(sessions).where(eq(sessions.userId, userId));
@@ -220,39 +238,38 @@ export async function rejectApplicant(actor: Actor, userId: string) {
 }
 
 /** Runs once an address is verified, so nobody gets in by typing an invited address they don't own. */
-export async function acceptInvitation(userId: string) {
-  await db.transaction(async (tx) => {
-    const [user] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
-    if (user?.status !== "pending" || !user.emailVerified) return;
-    const [invitation] = await tx
-      .update(invitations)
-      .set({ status: "accepted", acceptedAt: new Date() })
-      .where(
-        and(
-          eq(invitations.email, user.email.toLowerCase()),
-          eq(invitations.status, "pending"),
-          gt(invitations.expiresAt, new Date()),
-        ),
-      )
-      .returning();
-    if (!invitation) return;
-    await tx
-      .update(users)
-      .set({
-        status: "active",
-        departmentId: invitation.departmentId,
-        approvedBy: invitation.invitedBy,
-        approvedAt: new Date(),
-      })
-      .where(eq(users.id, user.id));
-    if (invitation.functions.length) {
-      await tx.insert(userFunctions).values(invitation.functions.map((f) => ({ userId: user.id, function: f })));
-    }
-    await recordEvent(tx, {
-      type: "user.joined_by_invitation",
-      actorId: user.id,
-      data: { userId: user.id, name: user.name },
-    });
+export const acceptInvitation = (userId: string) => db.transaction((tx) => join(tx, userId));
+async function join(tx: Tx, userId: string) {
+  const [user] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
+  if (user?.status !== "pending" || !user.emailVerified) return;
+  const [invitation] = await tx
+    .update(invitations)
+    .set({ status: "accepted", acceptedAt: new Date() })
+    .where(
+      and(
+        eq(invitations.email, user.email.toLowerCase()),
+        eq(invitations.status, "pending"),
+        gt(invitations.expiresAt, new Date()),
+      ),
+    )
+    .returning();
+  if (!invitation) return;
+  await tx
+    .update(users)
+    .set({
+      status: "active",
+      departmentId: invitation.departmentId,
+      approvedBy: invitation.invitedBy,
+      approvedAt: new Date(),
+    })
+    .where(eq(users.id, user.id));
+  if (invitation.functions.length) {
+    await tx.insert(userFunctions).values(invitation.functions.map((f) => ({ userId: user.id, function: f })));
+  }
+  await recordEvent(tx, {
+    type: "user.joined_by_invitation",
+    actorId: user.id,
+    data: { userId: user.id, name: user.name },
   });
 }
 
@@ -260,16 +277,25 @@ export const INVITED_FOR_DAYS = 7;
 const inTime = () => new Date(Date.now() + INVITED_FOR_DAYS * 86_400_000);
 type Invited = Pick<typeof invitations.$inferSelect, "name" | "email">;
 /** false: the invitation stands, but the letter did not leave. */
-async function sendInvitation(actor: Actor, { name, email }: Invited): Promise<boolean> {
+async function sendInvitation(actor: Actor, { name, email }: Invited, back = false): Promise<boolean> {
   try {
     await sendLetter({
       to: email,
       subject: "دعوة للانضمام لفريق عبدالله بخيت",
       heading: `أهلًا ${name}`,
-      body: `${actor.name} دعاك تنضم لسيستم الشركة. اعمل حسابك بنفس البريد ده، أكّده، وهتدخل على طول.`,
-      button: "اعمل حسابك",
-      url: `${env.APP_URL}/login?${new URLSearchParams({ join: name, email })}`,
-      footer: `الدعوة شغالة ${INVITED_FOR_DAYS} أيام. لو مش متوقّع الرسالة دي، تجاهلها.`,
+      ...(back
+        ? {
+            body: `${actor.name} دعاك تنضم لسيستم الشركة. حسابك اللي عملته بالبريد ده اتفتح، ادخل بكلمة المرور بتاعتك.`,
+            button: "ادخل",
+            url: `${env.APP_URL}/login`,
+            footer: "لو نسيت كلمة المرور، اعمل واحدة جديدة من صفحة الدخول.",
+          }
+        : {
+            body: `${actor.name} دعاك تنضم لسيستم الشركة. اعمل حسابك بنفس البريد ده، أكّده، وهتدخل على طول.`,
+            button: "اعمل حسابك",
+            url: `${env.APP_URL}/login?${new URLSearchParams({ join: name, email })}`,
+            footer: `الدعوة شغالة ${INVITED_FOR_DAYS} أيام. لو مش متوقّع الرسالة دي، تجاهلها.`,
+          }),
     });
     return true;
   } catch (error) {
@@ -307,11 +333,15 @@ export type NewInvitation = { name: string; email: string; departmentId: string;
 export async function invite(actor: Actor, input: NewInvitation) {
   assertCan(actor, "user.invite", { departmentId: input.departmentId });
   const email = input.email.toLowerCase();
-  await db.transaction(async (tx) => {
-    const [known] = await tx.select().from(users).where(eq(users.email, email));
+  const back = await db.transaction(async (tx) => {
+    const [known] = await tx.select().from(users).where(eq(users.email, email)).for("update");
     if (known?.status === "pending")
       throw new DomainError(`${known.name} عمل حساب خلاص، ومستني موافقتك في «الموظفين».`);
-    if (known) throw new DomainError(`البريد ده متسجّل باسم ${known.name}.`);
+    // Somebody whose request was refused: inviting them takes that back, by whoever could have accepted them.
+    const refused = known?.status === "disabled" && !known.approvedAt;
+    if (known && !refused) throw new DomainError(`البريد ده متسجّل باسم ${known.name}.`);
+    if (known && !can(actor, "user.approve", { isCompanyEmail: isCompanyEmail(email), emailVerified: true }))
+      throw new DomainError(`طلب ${known.name} اترفض قبل كده. المدير العام بس يقدر يدعيه تاني.`);
     // One that ran out but was not marked yet would block the new one.
     await tx
       .update(invitations)
@@ -326,8 +356,13 @@ export async function invite(actor: Actor, input: NewInvitation) {
       .returning();
     if (!made.length) throw new DomainError("البريد ده معاه دعوة شغالة. ابعتها تاني من القايمة.");
     await recordEvent(tx, { type: "user.invited", actorId: actor.id, data: { name: input.name, email } });
+    if (!known) return false;
+    // They proved the address is theirs before they were refused, so they are in.
+    await tx.update(users).set({ status: "pending" }).where(eq(users.id, known.id));
+    await join(tx, known.id);
+    return true;
   });
-  return { sent: await sendInvitation(actor, { name: input.name, email }) };
+  return { sent: await sendInvitation(actor, { name: input.name, email }, back) };
 }
 
 const openInvitation = (id: string) => and(eq(invitations.id, id), inArray(invitations.status, ["pending", "expired"]));

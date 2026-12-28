@@ -98,7 +98,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
     tab === "onboarding" ? checklist(file.id) : [],
     dealChoices(),
     paying ? paymentsOf(user, file.id) : [],
-    tab === "tasks" ? tasksOf(file.id) : { open: [], done: [] },
+    tab === "tasks" ? tasksOf(file.id) : { open: [], done: [], finished: 0 },
     tab === "tasks" ? listTemplates() : [],
     tab === "issues" ? issuesOf(file.id) : [],
     tab === "issues" ? listSpecialists() : [],

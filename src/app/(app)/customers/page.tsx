@@ -1,8 +1,9 @@
 import { CircleCheckBig, CircleX, Handshake, Percent } from "lucide-react";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { CustomerList } from "@/features/customers/list";
 import { NewCustomer } from "@/features/customers/new-customer";
-import { parseCustomerQuery } from "@/lib/customer-query";
+import { customerSearch, PAGE_SIZE, parseCustomerQuery } from "@/lib/customer-query";
 import { deals } from "@/lib/plural";
 import { can } from "@/lib/policy";
 import { requireUser } from "@/server/auth/session";
@@ -23,6 +24,8 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
     listAssignees(user),
     listViews(user),
   ]);
+  const last = Math.max(1, Math.ceil(totals.matching / PAGE_SIZE));
+  if (query.page > last) redirect(`/customers${customerSearch(query, { page: last })}`);
   const canAssign = user.level === "gm" || user.level === "dept_manager";
   return (
     <Page>

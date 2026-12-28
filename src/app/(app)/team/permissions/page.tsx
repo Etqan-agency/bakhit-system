@@ -53,7 +53,7 @@ export default async function PermissionsPage() {
                 <strong>{e.by ?? "السيستم"}</strong>
                 <small>{describeEvent(e.type, e.data)}</small>
               </span>
-              <small>{timeAgo(e.at)}</small>
+              <small suppressHydrationWarning>{timeAgo(e.at)}</small>
             </div>
           ))}
           {!log.length && (

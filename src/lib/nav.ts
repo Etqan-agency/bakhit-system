@@ -38,7 +38,7 @@ const leads = (a: Actor) => can(a, "team.read");
 const does =
   (...fns: Actor["functions"]) =>
   (a: Actor) =>
-    leads(a) || fns.some((f) => a.functions.includes(f));
+    leads(a) || fns.some((f) => a.functions.includes(f) || a.coverFunctions?.includes(f));
 const gm = (a: Actor) => can(a, "settings.manage");
 
 /** The rail and its pages. Hiding here is a courtesy; every page still checks permissions on the server. */

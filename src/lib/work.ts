@@ -1,6 +1,19 @@
 import type { IssueStatus, IssueType, Slot } from "./labels";
 import type { Need } from "./needs";
-import { customers, days, deals, issues, payments, renewals, reports, tasks, waiting } from "./plural";
+import {
+  announcements,
+  customers,
+  days,
+  deals,
+  issues,
+  notices,
+  payments,
+  reminders,
+  renewals,
+  reports,
+  tasks,
+  waiting,
+} from "./plural";
 
 export type WorkKind =
   "unowned" | "waiting" | "applicants" | "issue" | "task" | "deal" | "renewal" | "payment" | "onboarding" | "report";
@@ -96,6 +109,7 @@ export function digest(work: Work[], needs: Need[], { away, covering }: Around):
     lines.push({ key: `cover:${name}`, text: `إنت بديل ${name} لحد ${until}، وشغله ظاهر عندك`, href: null });
   }
   for (const w of of("unowned")) lines.push({ key: w.key, text: w.title, href: "/board/team" });
+  for (const w of of("waiting")) lines.push({ key: w.key, text: w.title, href: w.href });
   const late = of("task").filter((t) => t.rank >= RANK.task(1));
   say("late", late.length, (n) => `${tasks(n)} فات موعدها`, "/pipeline/operations?tab=tasks");
   const today = of("task").filter((t) => t.rank === RANK.task(0));
@@ -108,6 +122,19 @@ export function digest(work: Work[], needs: Need[], { away, covering }: Around):
   say("reports", of("report").length, (n) => `${reports(n)} مستني منك`);
   say("applicants", of("applicants").length && 1, () => of("applicants")[0]?.title ?? "", "/team/members");
   say("notes", needs.filter((n) => n.kind === "note").length, (n) => `${waiting(n)} من زمايلك مستنية رد`);
+  const news = needs.filter((n) => n.kind === "announcement");
+  say(
+    "announcements",
+    news.length,
+    (n) => `${announcements(n)} لسه ما اطّلعتش ${n === 1 ? "عليه" : "عليها"}`,
+    news[0]?.href,
+  );
+  say("notices", needs.filter((n) => n.kind === "notice").length, (n) => `${notices(n)} في «يحتاجك»`);
+  say(
+    "reminders",
+    needs.filter((n) => n.kind === "reminder").length,
+    (n) => `${reminders(n)} جه ${n === 1 ? "وقته" : "وقتها"}`,
+  );
   if (away.length) lines.push({ key: "away", text: `في إجازة النهارده: ${away.join("، ")}`, href: null });
   return lines;
 }

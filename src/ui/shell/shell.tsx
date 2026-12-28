@@ -12,6 +12,7 @@ import { useSize, useViewport } from "../hooks";
 import { Live } from "../live";
 import { prefersStill, spring, still } from "../motion";
 import { panelPath, railGeometry } from "./geometry";
+import { Going } from "./going";
 import { Rail } from "./rail";
 import { Topbar } from "./topbar";
 
@@ -72,7 +73,7 @@ export function Shell({ user, desk, children }: { user: Actor; desk: Desk; child
     const width = (title.current?.offsetWidth ?? 120) + (view.phone ? 48 : 70);
     const run = animate(tab, width, prefersStill() ? still : spring);
     return () => run.stop();
-  }, [page?.label, view.phone, tab]);
+  }, [page?.label, view.phone, view.w, tab]);
   const shape = useTransform<number, string>([at, swell, tab], ([center = 0, s = 0, t = 0]) =>
     panelPath({
       w: size.w,
@@ -114,7 +115,7 @@ export function Shell({ user, desk, children }: { user: Actor; desk: Desk; child
         </svg>
         <div className="title" ref={title}>
           {Icon && <Icon size={19} />}
-          {page?.label}
+          <span>{page?.label}</span>
         </div>
         <div className="inner">
           <div className="side">
@@ -126,6 +127,7 @@ export function Shell({ user, desk, children }: { user: Actor; desk: Desk; child
                     {on && <motion.span className="pill" layoutId="pill" transition={spring} />}
                     <p.icon size={18} />
                     <span>{p.label}</span>
+                    <Going />
                   </Link>
                 );
               })}

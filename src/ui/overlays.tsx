@@ -15,6 +15,33 @@ type Common = {
   footer?: ReactNode;
 };
 
+/**
+ * Windows open from state, without a Radix trigger, so Radix does not know where the keyboard was. This remembers the
+ * control that had it. One inside a menu is gone by then: the button of that menu gets it instead.
+ */
+function useFocusBack(open: boolean) {
+  const from = useRef<HTMLElement | null>(null);
+  const was = useRef(false);
+  // Read while rendering: by the time an effect runs the window has already taken the focus.
+  if (open !== was.current) {
+    was.current = open;
+    if (open && typeof document !== "undefined") {
+      const active = document.activeElement as HTMLElement | null;
+      const menu = active?.closest<HTMLElement>("[role=menu]")?.getAttribute("aria-labelledby");
+      from.current = (menu && document.getElementById(menu)) || active;
+    }
+  }
+  return (e: Event) => {
+    e.preventDefault();
+    const label = from.current?.getAttribute("aria-label");
+    // What was saved may have moved it, as a card to its next lane: then it is the one with the same name.
+    const target = from.current?.isConnected
+      ? from.current
+      : label && document.querySelector<HTMLElement>(`[aria-label="${CSS.escape(label)}"]`);
+    if (target) target.focus({ preventScroll: true });
+  };
+}
+
 const Veil = () => (
   <Radix.Overlay asChild forceMount>
     <motion.div
@@ -52,6 +79,7 @@ export function Dialog({
   children,
   footer,
 }: Common & { icon?: LucideIcon; width?: number; bare?: boolean; className?: string }) {
+  const back = useFocusBack(open);
   return (
     <Radix.Root open={open} onOpenChange={onOpenChange}>
       <AnimatePresence>
@@ -59,7 +87,7 @@ export function Dialog({
           <Radix.Portal forceMount>
             <Veil />
             <div className="stage">
-              <Radix.Content asChild forceMount aria-describedby={undefined}>
+              <Radix.Content asChild forceMount aria-describedby={undefined} onCloseAutoFocus={back}>
                 <motion.div
                   className={`dialog ${className}`}
                   style={{ "--w": `${width}px` }}
@@ -87,13 +115,14 @@ export function Dialog({
 
 /** Slides in from the left edge, opposite the rail */
 export function Drawer({ open, onOpenChange, title, note, children, footer }: Common) {
+  const back = useFocusBack(open);
   return (
     <Radix.Root open={open} onOpenChange={onOpenChange}>
       <AnimatePresence>
         {open && (
           <Radix.Portal forceMount>
             <Veil />
-            <Radix.Content asChild forceMount aria-describedby={undefined}>
+            <Radix.Content asChild forceMount aria-describedby={undefined} onCloseAutoFocus={back}>
               <motion.div
                 className="dialog drawer"
                 initial={{ x: "-105%" }}

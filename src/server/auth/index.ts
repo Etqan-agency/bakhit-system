@@ -49,6 +49,14 @@ export const auth = betterAuth({
       if (ctx.path === "/update-user") {
         throw new APIError("NOT_FOUND", { code: "NOT_AVAILABLE", message: "مش متاح." });
       }
+      // Anyone may send this, with any name: an empty one says nothing to the manager who approves, and a very long one
+      // used to push the buttons of every applicant off the page. The same limits as when a manager edits it.
+      if (ctx.path === "/sign-up/email") {
+        const name = typeof ctx.body?.name === "string" ? ctx.body.name.trim() : "";
+        if (name.length < 3 || name.length > 80) {
+          throw new APIError("BAD_REQUEST", { code: "INVALID_NAME", message: "Name must have 3 to 80 characters" });
+        }
+      }
     }),
   },
   rateLimit: {

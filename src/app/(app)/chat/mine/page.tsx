@@ -57,7 +57,7 @@ export default async function MinePage() {
                       {m.by} · {m.title}
                     </small>
                   </span>
-                  <small>{timeAgo(m.at)}</small>
+                  <small suppressHydrationWarning>{timeAgo(m.at)}</small>
                 </Link>
               ))}
             </div>
@@ -92,7 +92,7 @@ export default async function MinePage() {
               <div key={n.id} className="stat-row">
                 <span className="duo">
                   <strong>{n.body}</strong>
-                  <small>
+                  <small suppressHydrationWarning>
                     {[`${NOTE_KIND[n.kind]} لـ ${n.to}`, n.customer?.name, timeAgo(n.at)].filter(Boolean).join(" · ")}
                   </small>
                 </span>

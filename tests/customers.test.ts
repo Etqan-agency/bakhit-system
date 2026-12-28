@@ -4,13 +4,14 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { parseCustomerQuery } from "@/lib/customer-query";
 import type { Actor } from "@/lib/policy";
 import { db, pool } from "@/server/db";
-import { contacts, customerOwners, customers, deals, events, files, rooms } from "@/server/db/schema";
+import { contacts, customerOwners, customers, deals, events, files, notifications, rooms } from "@/server/db/schema";
 import {
   customerFile,
   customerFiles,
   customerStory,
   logUpdate,
   removeContact,
+  saveBranch,
   saveContact,
   toggleService,
 } from "@/server/domain/customer-file";
@@ -162,6 +163,52 @@ describe("adding a customer", () => {
     const input = { name: "النسخة", source: "ads" as const, contactName: "منى", phone, serviceIds: [] };
     expect(await createCustomer(gm, input)).toEqual({ id: null, twin: "الأصلي" });
     expect((await createCustomer(gm, { ...input, samePhone: true })).id).toBeTruthy();
+  });
+  test("two people adding one number at the same moment do not make two customers", async () => {
+    const input = { name: "سباق", source: "ads" as const, contactName: "منى", phone: "+201555555556", serviceIds: [] };
+    const made = await Promise.all([createCustomer(gm, input), createCustomer(seller, input)]);
+    expect(made.filter((m) => m.id)).toHaveLength(1);
+    expect(made.find((m) => !m.id)).toEqual({ id: null, twin: "سباق" });
+  });
+  test("a seller hears about a customer added in their name, and nobody about their own", async () => {
+    const told = async (customerId: string) =>
+      (await db.select().from(notifications).where(eq(notifications.customerId, customerId))).map((n) => n.userId);
+    expect(await told(await add(manager, { ownerId: other.id }))).toEqual([other.id]);
+    expect(await told(await add(seller))).toEqual([]);
+  });
+  test("the story of a customer starts with their arrival, although one moment wrote two lines", async () => {
+    for (let i = 0; i < 8; i++) {
+      const story = await customerStory(await add(seller), 10);
+      expect(story.at(-1)?.title).toBe("ضاف العميل");
+    }
+  });
+});
+
+describe("two windows open on the same thing", () => {
+  test("each saves what it changed, and leaves the rest as it is by then", async () => {
+    const customerId = await add(seller);
+    const open = async () => (await customerFile(seller, customerId))?.contacts ?? [];
+    const [first] = await open();
+    if (!first) throw new Error("no contact");
+    const { id, name, title, phone, email, isPrimary } = first;
+    const was = { name, title, phone, email, isPrimary };
+    await saveContact(seller, { ...was, customerId, id, name: "منى الجديدة", was });
+    await saveContact(manager, { ...was, customerId, id, phone: "+201234567899", was });
+    expect((await open())[0]).toMatchObject({ name: "منى الجديدة", phone: "+201234567899", isPrimary: true });
+    // Somebody else became the first one to call meanwhile: saving a title does not take it back.
+    const second = { name: "سامي", title: null, phone: null, email: null, isPrimary: true };
+    await saveContact(seller, { ...second, customerId });
+    await saveContact(manager, { ...was, customerId, id, title: "المدير", was });
+    expect((await open()).filter((c) => c.isPrimary).map((c) => c.name)).toEqual(["سامي"]);
+
+    await saveBranch(seller, { customerId, name: "فرع", city: null, mapsUrl: null });
+    const place = async () => (await customerFile(seller, customerId))?.branches[0];
+    const branchId = (await place())?.id as string;
+    const then = { name: "فرع", city: null, mapsUrl: null };
+    await saveBranch(seller, { ...then, customerId, id: branchId, name: "فرع المعادي", was: then });
+    await saveBranch(manager, { ...then, customerId, id: branchId, city: "القاهرة", was: then });
+    await saveBranch(manager, { ...then, customerId, id: branchId, was: then });
+    expect(await place()).toMatchObject({ name: "فرع المعادي", city: "القاهرة" });
   });
 });
 

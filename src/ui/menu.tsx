@@ -19,7 +19,11 @@ export function Menu({ label, items, text, icon }: Props) {
   if (!items.length) return null;
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen} dir="rtl" modal={false}>
-      <DropdownMenu.Trigger asChild>
+      <DropdownMenu.Trigger
+        asChild
+        // Inside a disabled fieldset the mouse still reaches the button, and Radix opens on the press.
+        onPointerDown={(e) => e.currentTarget.matches(":disabled") && e.preventDefault()}
+      >
         {text ? (
           <Button icon={icon} aria-label={label}>
             {text}
@@ -34,7 +38,8 @@ export function Menu({ label, items, text, icon }: Props) {
             <DropdownMenu.Content asChild forceMount align="end" sideOffset={6} collisionPadding={8}>
               <motion.div
                 className="menu"
-                style={{ position: "static" }}
+                // Radix gives its wrapper the same layer: above windows and drawers (41), below toasts (60).
+                style={{ position: "static", zIndex: 50 }}
                 initial={{ opacity: 0, y: -8, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6 }}

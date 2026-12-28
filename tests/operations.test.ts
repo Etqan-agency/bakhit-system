@@ -180,7 +180,7 @@ describe("tasks", () => {
     await moveTask(operator, { ...ref, dueOn: addDays(today, 3) });
     expect((await tasksOf(id)).open[0]?.dueOn).toBe(addDays(today, 3));
     await removeTask(operator, ref);
-    expect(await tasksOf(id)).toEqual({ open: [], done: [] });
+    expect(await tasksOf(id)).toEqual({ open: [], done: [], finished: 0 });
     expect(await typesOf(id)).toEqual(
       expect.arrayContaining(["task.added", "task.done", "task.undone", "task.moved", "task.removed"]),
     );

@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte } from "drizzle-orm";
 import { normalizeArabic } from "@/lib/arabic";
 import type { Lead } from "@/lib/lead";
 import { toE164 } from "@/lib/phone";
@@ -6,7 +6,7 @@ import { db } from "../db";
 import { branches, contacts, customerServices, customers, deals, services, webLeads } from "../db/schema";
 import { DomainError } from "../errors";
 import { recordEvent } from "../events/record";
-import { currentDeal } from "./customers";
+import { currentDeal, holdPhone } from "./customers";
 import { reopen } from "./sales";
 
 /** Websites send a form again when they are unsure it arrived. */
@@ -18,7 +18,7 @@ export async function receiveLead(lead: Lead): Promise<"created" | "known" | "re
   if (!phone) throw new DomainError("phone is not a valid number");
   return db.transaction(async (tx) => {
     // Two requests from one number wait for each other, or both would find nobody and create a customer.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${phone}))`);
+    await holdPhone(tx, phone);
     const [known] = await tx
       .select({ id: customers.id })
       .from(contacts)
@@ -57,9 +57,9 @@ export async function receiveLead(lead: Lead): Promise<"created" | "known" | "re
     if (lead.branches.length) {
       await tx.insert(branches).values(lead.branches.map((b) => ({ customerId, name: b.name, city: b.city })));
     }
-    // An unknown service stays readable in the original request.
+    // An unknown service, or one we stopped offering, stays readable in the original request.
     const wanted = lead.service && normalizeArabic(lead.service);
-    const service = (await tx.select().from(services)).find(
+    const service = (await tx.select().from(services).where(eq(services.active, true))).find(
       (s) => wanted && (s.key === lead.service || normalizeArabic(s.name) === wanted),
     );
     if (service) await tx.insert(customerServices).values({ customerId, serviceId: service.id });

@@ -19,6 +19,7 @@ import { Avatar, Button, Chip, EmptyState, Skeleton } from "@/ui/primitives";
 import { useRun } from "@/ui/use-run";
 import { complete, openChecklist, resume } from "./actions";
 import { Checklist, WaitDialog } from "./checklist";
+import { completed } from "./completed";
 import styles from "./pipeline.module.css";
 
 const COLUMNS = Object.keys(ONBOARDING) as OnboardingColumn[];
@@ -34,7 +35,8 @@ export function OnboardingBoard({ cards, people, all }: Props) {
   const router = useRouter();
   const { run, toast } = useRun();
   const [shown, move] = useOptimistic(cards, (list, to: { id: string; column: OnboardingColumn }) =>
-    list.map((c) => (c.id === to.id ? { ...c, column: to.column, waitingFor: null } : c)),
+    // Somebody is already taking it, so a second click finds no button to take it with.
+    list.map((c) => (c.id === to.id ? { ...c, column: to.column, waitingFor: null, claimable: false } : c)),
   );
   const [open, setOpen] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<OnboardingCard | null>(null);
@@ -68,7 +70,7 @@ export function OnboardingBoard({ cards, people, all }: Props) {
           move({ id: card.id, column: "complete" });
           return complete(card.id);
         },
-        () => toast("التجهيز اكتمل، والعميل انتقل للتشغيل"),
+        (stage) => toast(completed(stage)),
       );
     }
     if (card.column === "awaiting_pickup") return card.claimable ? take(card) : hand(card);
@@ -174,7 +176,7 @@ function Task({ card, menu, onOpen, onTake, onHand }: TaskProps) {
             توجيه
           </Button>
         ) : (
-          <small>{timeAgo(card.completedAt ?? card.since)}</small>
+          <small suppressHydrationWarning>{timeAgo(card.completedAt ?? card.since)}</small>
         )}
       </div>
     </>

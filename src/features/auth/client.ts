@@ -11,6 +11,8 @@ const MESSAGES: Record<string, string> = {
   ACCOUNT_DISABLED: "الحساب ده مش مفعّل. كلّم مديرك.",
   PASSWORD_COMPROMISED: "كلمة المرور دي ظهرت في تسريبات على الإنترنت. اختار واحدة تانية.",
   PASSWORD_TOO_SHORT: "كلمة المرور لازم تكون 8 حروف على الأقل.",
+  PASSWORD_TOO_LONG: "كلمة المرور طويلة زيادة. أقصى حاجة 128 حرف.",
+  INVALID_NAME: "اكتب اسمك بالكامل، من 3 لـ 80 حرف.",
   USER_ALREADY_EXISTS: "البريد ده متسجل قبل كده. سجّل دخولك.",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "البريد ده متسجل قبل كده. سجّل دخولك.",
   INVALID_EMAIL: "البريد مش مكتوب صح.",

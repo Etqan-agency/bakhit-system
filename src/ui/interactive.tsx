@@ -2,7 +2,7 @@
 import clsx from "clsx";
 import { Check } from "lucide-react";
 import { animate, motion } from "motion/react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ease, prefersStill, rise, spring, stagger } from "./motion";
 
 export const Page = ({ children }: { children: ReactNode }) => (
@@ -235,8 +235,21 @@ export function Bars({ points, label }: { points: BarPoint[]; label: string }) {
 /** Sliding tabs, the same moving pill as the side navigation */
 export function Tabs<T extends string>({ value, onChange, options, label }: KeysProps<T>) {
   const pill = useId();
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")];
+    const at = tabs.indexOf(document.activeElement as HTMLElement);
+    // The tabs run from right to left, so the left arrow is the next one.
+    const to = { ArrowLeft: at + 1, ArrowRight: at - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    // With another key held it is the browser's: Alt and an arrow go back a page.
+    if (at < 0 || to === undefined || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    const next = (to + tabs.length) % tabs.length;
+    tabs[next]?.focus();
+    const option = options[next];
+    if (option) onChange(option[0]);
+  };
   return (
-    <div className="tabs" role="tablist" aria-label={label}>
+    <div className="tabs" role="tablist" aria-label={label} onKeyDown={move}>
       {options.map(([key, text, count]) => (
         <button key={key} type="button" role="tab" aria-selected={key === value} onClick={() => onChange(key)}>
           {key === value && <motion.span className="pill" layoutId={pill} transition={spring} />}

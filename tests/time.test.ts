@@ -243,6 +243,43 @@ describe("BR-22: corrections", () => {
     const both = await Promise.allSettled([1, 2].map(() => fix(boss, me, { day: addDays(day, -1) })));
     expect(both.filter((r) => r.status === "fulfilled")).toHaveLength(1);
   });
+  test("missing time may follow in the minute the last stretch ended, and nothing is counted twice", async () => {
+    const me = await newcomer();
+    const ended = new Date(cairoAt(day, "13:16").getTime() + 30_000);
+    await db.insert(shifts).values({ userId: me.id, startedAt: cairoAt(day, "09:33"), endedAt: ended });
+    await expect(fix(boss, me, { from: "13:15", to: "13:40" })).rejects.toThrow("متسجّل");
+    await fix(boss, me, { from: "13:16", to: "13:40" });
+    const [, added] = await shiftsOf(me);
+    expect(added).toMatchObject({ startedAt: ended, endedAt: cairoAt(day, "13:40") });
+    // Saving it again without a change keeps it.
+    await fix(boss, me, { shiftId: added?.id, from: "13:16", to: "13:40" });
+    expect((await shiftsOf(me))[1]).toMatchObject({ startedAt: ended });
+  });
+  test("the time on customers never stays longer than the shift it was in", async () => {
+    const me = await newcomer();
+    const customerId = await customer(me);
+    const at = (hour: string) => cairoAt(day, hour);
+    await db.insert(shifts).values({ userId: me.id, startedAt: at("09:00"), endedAt: at("14:00") });
+    const spell = (from: string, to: string) => ({ userId: me.id, customerId, startedAt: at(from), endedAt: at(to) });
+    await db.insert(timeEntries).values([spell("09:05", "09:20"), spell("09:30", "13:50"), spell("13:55", "14:00")]);
+    const shiftId = (await shiftsOf(me))[0]?.id as string;
+    const minutes = async () => {
+      const [of] = (await spentOn(customerId)).filter((p) => p.id === me.id);
+      const week = await weekOfPerson(boss, me.id, weekOf(day));
+      expect((week?.timed ?? 0) / 60_000).toBeCloseTo((of?.ms ?? 0) / 60_000);
+      return Math.round((of?.ms ?? 0) / 60_000);
+    };
+    expect(await minutes()).toBe(15 + 260 + 5);
+    await fix(boss, me, { shiftId, from: "09:00", to: "10:00" });
+    expect(await minutes()).toBe(15 + 30);
+    // The rest of the day after a break: what was counted then is back.
+    await fix(boss, me, { from: "11:00", to: "14:00" });
+    expect(await minutes()).toBe(15 + 30 + 170 + 5);
+    await removeShift(boss, { shiftId, reason: "متسجّل غلط" });
+    expect(await minutes()).toBe(170 + 5);
+    await fix(boss, me, { from: "09:00", to: "10:00" });
+    expect(await minutes()).toBe(15 + 30 + 170 + 5);
+  });
   test("a shift of somebody else is not reached through one's own people", async () => {
     const [me, mate] = [await newcomer(), await newcomer()];
     await fix(boss, mate);
@@ -273,6 +310,16 @@ describe("BR-23: whoever forgot to leave", () => {
     const started = cairoDay(shift?.startedAt);
     await fix(boss, me, { shiftId: shift?.id, day: started, from, to: cairoTime(last) });
     expect(await row()).toBe(0);
+  });
+  test("what was done after the limit does not hide what was done before it", async () => {
+    const me = await newcomer();
+    const customerId = await customer(me);
+    await db.insert(shifts).values({ userId: me.id, startedAt: hoursAgo(15) });
+    const last = hoursAgo(5);
+    const did = (at: Date) => ({ customerId, actorId: me.id, type: "note" as const, body: "حركة", at });
+    await db.insert(activities).values([did(last), did(hoursAgo(0.5))]);
+    await closeForgotten();
+    expect((await shiftsOf(me))[0]).toMatchObject({ endedAt: last, forgotten: true });
   });
   test("nothing done since: a minute, so the day still shows", async () => {
     const me = await newcomer();

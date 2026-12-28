@@ -11,6 +11,9 @@
 .name {
   text-align: start;
 }
+.who > :global(.chip) {
+  margin-inline-start: 8px;
+}
 .actions,
 .load {
   display: inline-flex;

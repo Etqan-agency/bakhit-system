@@ -17,6 +17,7 @@ import {
   employeeNotes,
   events,
   files,
+  instalments,
   issues,
   onboardingRequirements,
   onboardings,
@@ -31,6 +32,7 @@ import {
 } from "../db/schema";
 import { DomainError } from "../errors";
 import { recordEvent } from "../events/record";
+import { announce } from "../live";
 import { changeCustomer, currentDeal, customerAbilities, customerScope, unsolved } from "./customers";
 import { requireForBranch } from "./onboarding";
 import { followUpAfter } from "./settings";
@@ -64,6 +66,7 @@ export async function customerFile(actor: Actor, customerId: string) {
     [room],
     reminding,
     quietDays,
+    agreed,
   ] = await Promise.all([
     db.query.customers.findFirst({ where: eq(customers.id, customerId) }),
     db
@@ -146,6 +149,12 @@ export async function customerFile(actor: Actor, customerId: string) {
       .where(and(eq(reminders.customerId, customerId), eq(reminders.userId, actor.id), isNull(reminders.doneAt)))
       .orderBy(asc(reminders.remindAt)),
     followUpAfter(),
+    db
+      .select({ dealId: instalments.dealId, amount: instalments.amount, dueOn: instalments.dueOn })
+      .from(instalments)
+      .innerJoin(deals, eq(deals.id, instalments.dealId))
+      .where(eq(deals.customerId, customerId))
+      .orderBy(asc(instalments.seq)),
   ]);
   if (!customer) return null;
   const on = new Set(chosen.map((c) => c.serviceId));
@@ -178,7 +187,17 @@ export async function customerFile(actor: Actor, customerId: string) {
     }),
     expired,
     ...openWork,
-    deal: deal ? { ...deal.deal, plan: deal.plan } : null,
+    deal: deal
+      ? {
+          ...deal.deal,
+          plan: deal.plan,
+          // Also for the manager who corrects the deal: they start from what was agreed.
+          payments:
+            abilities.payments || (abilities.assign && deal.deal.column === "won" && customer.stage === "onboarding")
+              ? agreed.filter((p) => p.dealId === deal.deal.id).map(({ amount, dueOn }) => ({ amount, dueOn }))
+              : [],
+        }
+      : null,
     daysLeft: subscription?.endsOn ? daysBetween(cairoDay(), subscription.endsOn) : null,
     urgency: subscription ? urgency(subscription) : ("calm" as const),
     term: subscription ?? null,
@@ -230,26 +249,31 @@ export async function customerStory(customerId: string, limit: number) {
       .orderBy(desc(activities.at))
       .limit(limit),
   ]);
-  return [
-    ...changes.map((e) => ({
-      id: e.id,
-      at: e.at,
-      actor: e.actor,
-      title: describeEvent(e.type, e.data),
-      body: null,
-      update: false,
-    })),
-    ...updates.map((a) => ({
-      id: a.id,
-      at: a.at,
-      actor: a.actor,
-      title: ACTIVITY[a.type],
-      body: a.body,
-      update: true,
-    })),
-  ]
-    .sort((a, b) => b.at.getTime() - a.at.getTime())
-    .slice(0, limit);
+  return (
+    [
+      ...changes.map((e) => ({
+        id: e.id,
+        at: e.at,
+        actor: e.actor,
+        title: describeEvent(e.type, e.data),
+        body: null,
+        update: false,
+        first: e.type === "customer.created",
+      })),
+      ...updates.map((a) => ({
+        id: a.id,
+        at: a.at,
+        actor: a.actor,
+        title: ACTIVITY[a.type],
+        body: a.body,
+        update: true,
+        first: false,
+      })),
+    ]
+      // What one change wrote has one time. A customer exists before anything can happen to them.
+      .sort((a, b) => b.at.getTime() - a.at.getTime() || Number(a.first) - Number(b.first))
+      .slice(0, limit)
+  );
 }
 export type StoryEntry = Awaited<ReturnType<typeof customerStory>>[number];
 
@@ -259,6 +283,8 @@ const REACHES_CUSTOMER: ActivityType[] = ["call", "meeting", "offer_sent", "foll
 export async function logUpdate(actor: Actor, input: { customerId: string; type: ActivityType; body: string }) {
   await changeCustomer(actor, input.customerId, "customer.update", async (tx) => {
     const deal = await currentDeal(tx, input.customerId);
+    // It has no event of its own, so whoever has the file open is told here.
+    await announce(tx, { k: "change" });
     await tx.insert(activities).values({ ...input, dealId: deal?.id, actorId: actor.id });
     if (deal && REACHES_CUSTOMER.includes(input.type)) {
       // The first real contact is what turns a new lead into a deal being followed up.
@@ -287,29 +313,34 @@ export async function renameCustomer(actor: Actor, { customerId, name }: { custo
   });
 }
 
-type ContactInput = {
-  customerId: string;
-  id?: string;
+/** Only what the person changed, so two people with the same window open do not undo each other's work. */
+const changed = <T extends object>(details: T, was: T | undefined) =>
+  Object.fromEntries(Object.entries(details).filter(([key, v]) => !was || was[key as keyof T] !== v)) as Partial<T>;
+
+type ContactDetails = {
   name: string;
   title: string | null;
   phone: string | null;
   email: string | null;
   isPrimary: boolean;
 };
-export async function saveContact(actor: Actor, { customerId, id, isPrimary, ...details }: ContactInput) {
+/** `was`: what the window opened with */
+type ContactInput = ContactDetails & { customerId: string; id?: string; was?: ContactDetails };
+export async function saveContact(actor: Actor, { customerId, id, was, ...input }: ContactInput) {
   await changeCustomer(actor, customerId, "customer.update", async (tx) => {
     const mine = eq(contacts.customerId, customerId);
     const current = await tx.select().from(contacts).where(mine);
+    const before = current.find((c) => c.id === id);
+    if (id && !before) throw new DomainError("جهة الاتصال دي اتشالت.");
+    const { isPrimary, ...details } = { ...input, ...before, ...changed(input, was) };
     // There is always exactly one primary contact: the first one, until another takes over.
     const primary = isPrimary || current.every((c) => c.id === id || !c.isPrimary);
     if (primary) await tx.update(contacts).set({ isPrimary: false }).where(mine);
     if (id) {
-      const updated = await tx
+      await tx
         .update(contacts)
         .set({ ...details, isPrimary: primary })
-        .where(and(mine, eq(contacts.id, id)))
-        .returning();
-      if (!updated.length) throw new DomainError("جهة الاتصال دي اتشالت.");
+        .where(and(mine, eq(contacts.id, id)));
     } else {
       await tx.insert(contacts).values({ customerId, ...details, isPrimary: primary });
     }
@@ -331,13 +362,15 @@ export async function removeContact(actor: Actor, { customerId, id }: { customer
   });
 }
 
-type BranchInput = { customerId: string; id?: string; name: string; city: string | null; mapsUrl: string | null };
-export async function saveBranch(actor: Actor, { customerId, id, ...details }: BranchInput) {
+type BranchDetails = { name: string; city: string | null; mapsUrl: string | null };
+type BranchInput = BranchDetails & { customerId: string; id?: string; was?: BranchDetails };
+export async function saveBranch(actor: Actor, { customerId, id, was, ...details }: BranchInput) {
   await changeCustomer(actor, customerId, "customer.update", async (tx) => {
     if (id) {
       const updated = await tx
         .update(branches)
-        .set(details)
+        // The id as it is, so there is something to write also when nothing changed.
+        .set({ id, ...changed(details, was) })
         .where(and(eq(branches.customerId, customerId), eq(branches.id, id)))
         .returning();
       if (!updated.length) throw new DomainError("الفرع ده مش موجود.");
@@ -370,6 +403,7 @@ export async function toggleService(actor: Actor, input: { customerId: string; s
   await changeCustomer(actor, customerId, "customer.update", async (tx) => {
     const [service] = await tx.select().from(services).where(eq(services.id, serviceId));
     if (!service) throw new DomainError("الخدمة دي مش موجودة.");
+    if (on && !service.active) throw new DomainError(`خدمة «${service.name}» اتوقفت، فمش هينفع تتضاف.`);
     const changed = on
       ? await tx.insert(customerServices).values({ customerId, serviceId }).onConflictDoNothing().returning()
       : await tx

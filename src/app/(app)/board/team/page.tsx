@@ -14,11 +14,7 @@ export default async function TeamTodayPage() {
   return (
     <Page>
       <PageHead title="فريقي النهارده" note="مين معاه إيه، ومين لسه ما بدأش يومه" />
-      {mine.length > 0 && (
-        <Block>
-          <Unowned free={mine} />
-        </Block>
-      )}
+      <Unowned free={mine} />
       <Block className="stack">
         <Mates user={user} team={team} />
       </Block>

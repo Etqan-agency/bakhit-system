@@ -68,7 +68,7 @@ export function ShareDialog({ open, close, pile, name }: Props) {
                   (moved) => {
                     toast(
                       moved === list.length
-                        ? `اتوزّع ${customers(moved)}`
+                        ? `اتوزّع ${customers(new Set(list.map((l) => l.customerId)).size)}`
                         : `اتوزّع ${moved} من ${list.length}. الباقي زميلك استلمه قبلك`,
                     );
                     close();

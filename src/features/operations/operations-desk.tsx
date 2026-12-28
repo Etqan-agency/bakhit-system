@@ -61,6 +61,7 @@ type Props = {
 };
 export function OperationsDesk({ tab: asked, tasks, reports, targets, templates, people, claims, ...lists }: Props) {
   const { run, busy, toast } = useRun();
+  const taskRun = useRun();
   const [tab, setTab] = useTab<Tab>(TABS, asked, claims ? "mine" : "queue");
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -135,7 +136,7 @@ export function OperationsDesk({ tab: asked, tasks, reports, targets, templates,
                     if (r.readable && !(e.target as Element).closest("button")) setOpen(r.id);
                   }}
                 >
-                  <td>
+                  <td className={styles.who}>
                     {r.readable ? (
                       <button type="button" className={styles.name} onClick={() => setOpen(r.id)}>
                         <strong>{r.name}</strong>
@@ -215,13 +216,19 @@ export function OperationsDesk({ tab: asked, tasks, reports, targets, templates,
         width={440}
         title="مهمة جديدة"
         footer={
-          <Button type="submit" form="new-task" primary disabled={busy}>
+          <Button type="submit" form="new-task" primary disabled={taskRun.busy}>
             ضيف المهمة
           </Button>
         }
       >
         <div className="body">
-          <TaskForm id="new-task" targets={targets} templates={templates} onAdded={() => setAdding(false)} />
+          <TaskForm
+            id="new-task"
+            targets={targets}
+            templates={templates}
+            runner={taskRun}
+            onAdded={() => setAdding(false)}
+          />
         </div>
       </Dialog>
     </>
@@ -231,7 +238,12 @@ export function OperationsDesk({ tab: asked, tasks, reports, targets, templates,
 function Term({ row }: { row: OperationsRow }) {
   if (row.stage === "one_time") return <small>خدمة لمرة واحدة</small>;
   if (!row.endsOn) return <small>لسه ما بدأش</small>;
-  const left = daysBetween(cairoDay(), row.endsOn);
+  const today = cairoDay();
+  const left = daysBetween(today, row.endsOn);
   if (row.expired) return <Chip tone="bad">خلص من {days(-left)}</Chip>;
-  return <Chip tone={row.urgency !== "calm" ? "warn" : "good"}>لحد {formatDay(new Date(row.endsOn))}</Chip>;
+  return (
+    <Chip tone={row.urgency !== "calm" ? "warn" : "good"}>
+      لحد {formatDay(new Date(row.endsOn), !row.endsOn.startsWith(today.slice(0, 4)))}
+    </Chip>
+  );
 }

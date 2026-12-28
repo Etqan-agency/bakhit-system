@@ -49,7 +49,7 @@ export function NeedRow({ need, onLeave }: { need: Need; onLeave?: () => void })
         }}
       >
         <p>{need.title}</p>
-        <small>
+        <small suppressHydrationWarning>
           {[note && `${NOTE_KIND[note]} من ${need.by}`, need.customer?.name, timeAgo(new Date(need.at))]
             .filter(Boolean)
             .join(" · ")}

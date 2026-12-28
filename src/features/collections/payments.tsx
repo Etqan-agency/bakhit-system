@@ -43,7 +43,9 @@ export function PaymentLine({ payment: p, named, onConfirm }: LineProps) {
           ))}
         {named ? <small>{about}</small> : <strong>{about}</strong>}
         {!p.receivedAt && (
-          <small>{p.remindedAt ? `اتفكّر ${timeAgo(p.remindedAt)}، ${p.remindedBy}` : "ما اتفكّرش لسه"}</small>
+          <small suppressHydrationWarning>
+            {p.remindedAt ? `اتفكّر ${timeAgo(p.remindedAt)}، ${p.remindedBy}` : "ما اتفكّرش لسه"}
+          </small>
         )}
         {p.receivedAt && (
           <small>

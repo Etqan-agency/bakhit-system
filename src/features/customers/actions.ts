@@ -1,5 +1,6 @@
 "use server";
 import { z } from "zod";
+import { PICK_LIMIT, searchText } from "@/lib/customer-query";
 import { ACTIVITY, SLOT, SOURCE } from "@/lib/labels";
 import { toE164 } from "@/lib/phone";
 import { action } from "@/server/action";
@@ -37,7 +38,7 @@ export const quickView = action(customerId, async (actor, id) => {
   const file = await customerFile(actor, id);
   return file && { file, story: await customerStory(id, 4) };
 });
-export const search = action(z.string().max(100), searchCustomers);
+export const search = action(searchText, searchCustomers);
 
 export const create = action(
   z.object({
@@ -57,7 +58,7 @@ export const create = action(
 );
 export const assign = change(
   z.object({
-    customerIds: z.array(customerId).min(1).max(200),
+    customerIds: z.array(customerId).min(1).max(PICK_LIMIT),
     userId: z.uuid("اختار الموظف."),
     slot: z.enum(keys(SLOT)).optional(),
   }),
@@ -78,6 +79,15 @@ export const putContact = change(
     phone: z.union([z.literal("").transform(() => null), phone]),
     email: z.union([z.literal("").transform(() => null), z.email("البريد مش مكتوب صح.")]),
     isPrimary: z.boolean(),
+    was: z
+      .object({
+        name: z.string(),
+        title: z.string().nullable(),
+        phone: z.string().nullable(),
+        email: z.string().nullable(),
+        isPrimary: z.boolean(),
+      })
+      .optional(),
   }),
   saveContact,
 );
@@ -92,6 +102,7 @@ export const putBranch = change(
       z.literal("").transform(() => null),
       z.url({ protocol: /^https$/, message: "لينك الخريطة لازم يبدأ بـ https." }),
     ]),
+    was: z.object({ name: z.string(), city: z.string().nullable(), mapsUrl: z.string().nullable() }).optional(),
   }),
   saveBranch,
 );

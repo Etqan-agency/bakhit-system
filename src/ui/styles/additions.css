@@ -57,6 +57,21 @@
   color: #fff;
 }
 
+/* A phone number stays in one piece */
+bdi.num {
+  white-space: nowrap;
+}
+/* Seven digits in the narrowest cards there are */
+@media (900px <= width <= 979px) {
+  .metric b {
+    font-size: 19px;
+  }
+}
+@media (width <= 340px) {
+  .metric b {
+    font-size: 16px;
+  }
+}
 /* A pressable metric is a button, which would otherwise shrink to its text */
 .metric {
   width: 100%;
@@ -291,6 +306,47 @@
   }
 }
 
+/* Never longer than the window: on a phone on its side, or with the page made larger, it scrolls. */
+.menu {
+  max-height: min(
+    calc(100dvh - 24px),
+    var(--radix-popover-content-available-height, var(--radix-dropdown-menu-content-available-height, 100dvh))
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.menu .keys button[aria-pressed="true"]:hover {
+  background: var(--blue);
+}
+/* The page behind this link is on its way. Not at once, so a quick one does not flash. */
+.going {
+  inset: 3px;
+  border: 2px solid transparent;
+  border-top-color: currentcolor;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+.going[data-on="true"] {
+  opacity: 1;
+  transition: opacity 0.15s 0.2s;
+  animation: going 0.8s linear infinite;
+}
+.rail a > .going,
+.subnav a > .going {
+  position: absolute;
+}
+.subnav a > .going {
+  inset: auto;
+  inset-inline-end: 10px;
+  width: 14px;
+  height: 14px;
+}
+@keyframes going {
+  to {
+    rotate: 1turn;
+  }
+}
 .menu hr {
   border: 0;
   border-top: 1px solid var(--line);
@@ -355,6 +411,17 @@
 }
 
 @media (width <= 899px) {
+  /* Ends before the five buttons beside it; the page says its name again below. */
+  .panel > .title {
+    max-width: calc(100vw - 272px);
+  }
+  .panel > .title svg {
+    flex: none;
+  }
+  .panel > .title span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .g4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
@@ -391,4 +458,9 @@
   transition:
     fill 0.3s,
     filter 0.3s;
+}
+
+/* Several files can be refused at once, one line each. */
+.toast {
+  white-space: pre-line;
 }

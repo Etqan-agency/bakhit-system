@@ -16,6 +16,7 @@ import {
   reminders,
   roomMembers,
   rooms,
+  snoozes,
   users,
 } from "@/server/db/schema";
 import {
@@ -31,6 +32,7 @@ import {
   sendMessage,
   unreadRooms,
 } from "@/server/domain/chat";
+import { logUpdate } from "@/server/domain/customer-file";
 import { assignCustomers, remindQuietDeals } from "@/server/domain/customers";
 import { findFile } from "@/server/domain/files";
 import {
@@ -271,6 +273,9 @@ describe("notes between colleagues", () => {
     const id = note?.id as string;
     await expect(answerNote(operator, { id, reply: null })).rejects.toThrow("محتاج رد");
     await answerNote(operator, { id, reply: "أيوه، امبارح" });
+    // From another tab that did not know: closing it twice says nothing, but an answer is not lost in silence.
+    await answerNote(operator, { id, reply: null });
+    await expect(answerNote(operator, { id, reply: "لسه" })).rejects.toThrow("اتقفلت");
     expect(await about(operator, customerId)).toEqual([]);
     expect((await about(accounts, customerId))[0]?.title).toContain("أيوه، امبارح");
   });
@@ -331,6 +336,18 @@ describe("reminders and later", () => {
     await readAllNotices(seller2);
     expect((await needsYou(seller2)).some((x) => x.kind === "notice")).toBe(false);
   });
+  test("what was put off comes back, also after everything else was marked as read", async () => {
+    const { customerId } = await add({}, "sales");
+    await assignCustomers(salesManager, { customerIds: [customerId], userId: seller2.id, slot: "sales" });
+    const [one] = (await needsYou(seller2)).filter((x) => x.customer?.id === customerId);
+    await snooze(seller2, { key: one?.key as string, until: new Date(Date.now() + 3_600_000) });
+    await readAllNotices(seller2);
+    await db
+      .update(snoozes)
+      .set({ until: new Date(Date.now() - 1_000) })
+      .where(eq(snoozes.userId, seller2.id));
+    expect((await needsYou(seller2)).map((x) => x.key)).toContain(one?.key);
+  });
   test("handing over several customers at once is one line in the bell", async () => {
     const [a, b] = [await add({}, "sales"), await add({}, "sales")];
     const before = (await needsYou(seller)).length;
@@ -370,6 +387,24 @@ describe("live hints", () => {
     for (const stop of stops) stop();
   });
 
+  test("an update on a customer and a seen announcement reach the open pages", async () => {
+    const { customerId } = await add({ sales: seller }, "sales");
+    await logUpdate(seller, { customerId, type: "call", body: "أول مكالمة" });
+    const news = (await roomsOf(gm)).find((r) => r.kind === "announcements")?.id as string;
+    await say(gm, news, "إعلان يتعدّ مين شافه");
+    const announcement = (await conversation(gm, news, { take: 1 }))?.messages[0]?.id as string;
+    const heard: string[] = [];
+    const stop = subscribe({ actor: gm, tell: (kind) => heard.push(kind) }, readersOf);
+    await new Promise((r) => setTimeout(r, 400));
+    heard.length = 0;
+    await logUpdate(seller, { customerId, type: "call", body: "تاني مكالمة" });
+    await expect.poll(() => heard).toEqual(["change"]);
+    await acknowledge(accounts, announcement);
+    await acknowledge(accounts, announcement);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(heard).toEqual(["change", "needs"]);
+    stop();
+  });
   test("a page that loaded before the latest change hears about it as soon as it listens", async () => {
     const before = Date.now();
     const first = subscribe({ actor: gm, tell: () => {} }, readersOf);
