@@ -146,7 +146,10 @@ await db.transaction(async (tx) => {
     const { rows } = await tx.execute<{ tables: string }>(
       sql`select string_agg(format('%I.%I', schemaname, tablename), ', ') as tables from pg_tables where schemaname = 'public'`,
     );
+    // BR-20 holds in the database as well. Only here, on data that was made up, is it lifted.
+    await tx.execute(sql`alter table events disable trigger events_never_emptied`);
     await tx.execute(sql.raw(`truncate ${rows[0]?.tables}`));
+    await tx.execute(sql`alter table events enable trigger events_never_emptied`);
   }
 
   const { departments, services, planRows, templates, requirements, reasons } = await fillLists(tx);

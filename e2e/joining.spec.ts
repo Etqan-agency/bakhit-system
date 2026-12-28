@@ -54,7 +54,8 @@ test("from a new account to the first day at work", async ({ page, browser }) =>
 });
 
 test("an invited employee is in without an approval", async ({ page, browser }) => {
-  const email = `guest-${randomUUID().slice(0, 8)}@example.com`;
+  const name = `guest-${randomUUID().slice(0, 8)}`;
+  const email = `${name}@abdallah-bakhit.com`;
   const manager = await (await browser.newContext()).newPage();
   await signIn(manager, "relationship.manager@abdallah-bakhit.com");
   await expect(manager).toHaveURL(/\/board$/);
@@ -62,8 +63,12 @@ test("an invited employee is in without an approval", async ({ page, browser }) 
   await manager.getByRole("button", { name: "دعوة موظف" }).click();
   const dialog = manager.getByRole("dialog");
   await dialog.getByLabel("الاسم بالكامل").fill("سلمى الدعوة");
-  await dialog.getByLabel("البريد الإلكتروني").fill(email);
   await dialog.locator(".checks label", { hasText: "التجهيز" }).click();
+  // An address outside the company is the general manager's to invite.
+  await dialog.getByLabel("البريد الإلكتروني").fill(`${name}@example.com`);
+  await dialog.getByRole("button", { name: "ابعت الدعوة" }).click();
+  await expect(manager.locator(".toast:not([inert])")).toContainText("المدير العام بس يقدر يدعي صاحبه");
+  await dialog.getByLabel("البريد الإلكتروني").fill(email);
   await dialog.getByRole("button", { name: "ابعت الدعوة" }).click();
   await expect(manager.getByRole("row", { name: /سلمى الدعوة/ })).toContainText("مستني يقبل");
 

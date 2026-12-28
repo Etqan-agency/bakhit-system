@@ -27,11 +27,7 @@ const matches: Record<Filter, (r: RoomRow) => boolean> = {
 const ICON = { customer: Building2, group: UsersRound, announcements: Megaphone, direct: MessagesSquare };
 
 export const RoomFace = ({ room }: { room: Pick<RoomRow, "kind" | "title" | "presence"> }) =>
-  room.kind === "direct" && room.presence ? (
-    <Face name={room.title} presence={room.presence} />
-  ) : (
-    <Pit icon={ICON[room.kind]} />
-  );
+  room.kind === "direct" ? <Face name={room.title} presence={room.presence} /> : <Pit icon={ICON[room.kind]} />;
 
 export const BackToRooms = () => (
   <Link className={`btn icon ${styles.back}`} href="/chat" aria-label="كل المحادثات">

@@ -6,7 +6,7 @@ import { cairoDay } from "@/lib/dates";
 import { daysBetween } from "@/lib/journey";
 import { SLOT } from "@/lib/labels";
 import type { Presence } from "@/lib/needs";
-import { type Actor, can } from "@/lib/policy";
+import { type Actor, can, standsFor } from "@/lib/policy";
 import { type Db, db, type Tx } from "../db";
 import {
   announcementAcks,
@@ -14,12 +14,14 @@ import {
   customers,
   departments,
   files,
+  leaves,
   messageFiles,
   messageMentions,
   messages,
   notifications,
   roomMembers,
   rooms,
+  standInReads,
   users,
 } from "../db/schema";
 import { assertCan, DomainError } from "../errors";
@@ -49,7 +51,14 @@ const other = alias(users, "other");
 /** The colleague on the other side of a private room */
 const withOther = (actor: Actor) =>
   db
-    .select({ id: other.id, name: other.name, presence: other.presence })
+    .select({
+      id: other.id,
+      name: other.name,
+      /** null once their account is switched off */
+      presence: sql<Presence | null>`case when ${other.status} = 'active' then ${other.presence} end`.as(
+        "other_presence",
+      ),
+    })
     .from(otherMember)
     .innerJoin(other, eq(other.id, otherMember.userId))
     .where(and(eq(otherMember.roomId, rooms.id), eq(rooms.kind, "direct"), ne(other.id, actor.id)))
@@ -59,6 +68,23 @@ const titleOf = (room: { kind: Room["kind"]; name: string | null; customer: stri
   room.kind === "announcements" ? ANNOUNCEMENTS : (room.customer ?? room.other ?? room.name ?? "محادثة");
 
 type Room = typeof rooms.$inferSelect;
+
+/**
+ * From when on a room has news for this person; null when it has none to give. Members: since they last read it.
+ * A substitute: what was said in the rooms of the colleague since the leave began, or since they read it themselves.
+ */
+const newsFrom = (actor: Actor) => {
+  const own = sql`(select coalesce(own.last_read_at, '-infinity') from ${roomMembers} own
+    where own.room_id = ${rooms.id} and own.user_id = ${actor.id} and not own.read_only)`;
+  if (!actor.covers?.length) return own;
+  const today = cairoDay();
+  return sql`coalesce(${own}, (select greatest(min(l.starts_on::timestamp at time zone 'Africa/Cairo'),
+      (select r.last_read_at from ${standInReads} r where r.room_id = ${rooms.id} and r.user_id = ${actor.id}))
+    from ${leaves} l inner join ${roomMembers} away on away.user_id = l.user_id and not away.read_only
+    where away.room_id = ${rooms.id} and ${rooms.kind} = 'customer' and l.substitute_id = ${actor.id}
+      and l.starts_on <= ${today} and l.ends_on >= ${today}
+    having count(*) > 0))`;
+};
 
 /** The conversations of the menu, the latest first. A manager's silent reading leaves no trace, so no count either. */
 export async function roomsOf(actor: Actor, only?: SQL) {
@@ -79,9 +105,9 @@ export async function roomsOf(actor: Actor, only?: SQL) {
       select count(*) from ${messages} m where m.room_id = ${rooms.id} and m.reply_to_id is null
         and m.author_id <> ${actor.id} and m.removed_at is null and m.created_at > (select u.created_at from ${users} u where u.id = ${actor.id})
         and not exists (select 1 from ${announcementAcks} a where a.message_id = m.id and a.user_id = ${actor.id})
-    ) when ${mine.userId} is null or ${mine.readOnly} then 0 else (
+    ) else (
       select count(*) from ${messages} m where m.room_id = ${rooms.id} and m.author_id <> ${actor.id}
-        and m.removed_at is null and m.created_at > coalesce(${mine.lastReadAt}, '-infinity')
+        and m.removed_at is null and m.created_at > ${newsFrom(actor)}
     ) end)::int`;
   const called = sql<boolean>`exists (select 1 from ${notifications} n where n.user_id = ${actor.id}
     and n.type = 'chat.mention' and n.read_at is null and n.data ->> 'roomId' = ${rooms.id}::text)`;
@@ -137,12 +163,17 @@ export type RoomRow = Awaited<ReturnType<typeof roomsOf>>[number];
 /** Conversations with something new in them. Announcements are counted by the bell itself. */
 export const unreadRooms = async (actor: Actor) =>
   db.$count(
-    roomMembers,
+    rooms,
     and(
-      eq(roomMembers.userId, actor.id),
-      eq(roomMembers.readOnly, false),
-      sql`exists (select 1 from ${messages} m where m.room_id = ${roomMembers.roomId} and m.author_id <> ${actor.id}
-        and m.removed_at is null and m.created_at > coalesce(${roomMembers.lastReadAt}, '-infinity'))`,
+      inArray(
+        rooms.id,
+        db
+          .select({ id: roomMembers.roomId })
+          .from(roomMembers)
+          .where(and(inArray(roomMembers.userId, standsFor(actor)), eq(roomMembers.readOnly, false))),
+      ),
+      sql`exists (select 1 from ${messages} m where m.room_id = ${rooms.id} and m.author_id <> ${actor.id}
+        and m.removed_at is null and m.created_at > ${newsFrom(actor)})`,
     ),
   );
 
@@ -191,10 +222,14 @@ export async function readersOf(roomId: string): Promise<Set<string>> {
   return new Set((await readers(db, room)).map((p) => p.id));
 }
 
-/** Announcements: posting starts one, everybody may reply. A customer's room: whoever works on the customer now. */
+/**
+ * Announcements: posting starts one, everybody may reply. A customer's room: whoever works on the customer now.
+ * A private talk: as long as the other one can still read it.
+ */
 export async function mayPost(conn: Db, actor: Actor, room: Room, isReply: boolean) {
   if (room.kind === "announcements") return isReply || can(actor, "announcement.post");
   if (room.customerId) return (await whoMay(conn, room.customerId, "customer.update")).some((p) => p.id === actor.id);
+  if (room.kind === "direct") return (await membersOf(conn, room.id)).some((p) => p.id !== actor.id);
   return true;
 }
 
@@ -306,7 +341,14 @@ export async function conversation(actor: Actor, roomId: string, { take, at }: {
     customerId: room.customerId,
     canPost,
     /** Why there is nothing to write in */
-    silent: canPost || posts ? null : found.member ? ("handed_over" as const) : ("not_member" as const),
+    silent:
+      canPost || posts
+        ? null
+        : room.kind === "direct"
+          ? ("switched_off" as const)
+          : found.member
+            ? ("handed_over" as const)
+            : ("not_member" as const),
     people: people.filter((p) => p.id !== actor.id),
     older,
     messages: shown.map((m) => ({ ...view(m), replies: replies.filter((r) => r.replyToId === m.id).map(view) })),
@@ -328,7 +370,11 @@ export async function sendMessage(actor: Actor, input: NewMessage, upload?: Uplo
     db.transaction(async (tx) => {
       if (!(await mayPost(tx, actor, room, replyToId !== null))) {
         throw new DomainError(
-          room.kind === "announcements" ? "الإعلانات من الإدارة بس." : "تقدر تقرا هنا، بس الكتابة للمسؤولين الحاليين.",
+          room.kind === "announcements"
+            ? "الإعلانات من الإدارة بس."
+            : room.kind === "direct"
+              ? "حساب زميلك متوقف، فمش هيقدر يقرا الرسالة."
+              : "تقدر تقرا هنا، بس الكتابة للمسؤولين الحاليين.",
         );
       }
       const [target] = replyToId ? await tx.select().from(messages).where(eq(messages.id, replyToId)) : [];
@@ -363,7 +409,7 @@ export async function sendMessage(actor: Actor, input: NewMessage, upload?: Uplo
       if (target && !mentioned.includes(target.authorId)) {
         await notify(tx, actor, [target.authorId], { type: "chat.reply", customerId: null, data });
       }
-      if (found.member) await seen(tx, actor, roomId);
+      await seen(tx, actor, roomId);
       await announce(tx, { k: "room", id: roomId });
       if (room.kind === "announcements" && !replyToId) await queueForAll(tx, actor, `announcement:${message.id}`);
       if (room.kind === "direct") {
@@ -378,11 +424,23 @@ export async function sendMessage(actor: Actor, input: NewMessage, upload?: Uplo
   await (upload ? keeping(upload, write) : write());
 }
 
-const seen = (conn: Tx | typeof db, actor: Actor, roomId: string) =>
-  conn
+/** BR-15: whoever reads without being a member leaves no trace. Only a substitute's own reading is remembered, for them. */
+async function seen(conn: Tx | typeof db, actor: Actor, roomId: string) {
+  await conn
     .update(roomMembers)
     .set({ lastReadAt: sql`now()` })
     .where(and(eq(roomMembers.roomId, roomId), eq(roomMembers.userId, actor.id)));
+  if (!actor.covers?.length) return;
+  const theirs = await conn.$count(
+    roomMembers,
+    and(eq(roomMembers.roomId, roomId), inArray(roomMembers.userId, actor.covers), eq(roomMembers.readOnly, false)),
+  );
+  if (!theirs) return;
+  await conn
+    .insert(standInReads)
+    .values({ roomId, userId: actor.id, lastReadAt: sql`now()` })
+    .onConflictDoUpdate({ target: [standInReads.roomId, standInReads.userId], set: { lastReadAt: sql`now()` } });
+}
 
 /** Which of these messages of private conversations this person has not seen yet, for their phone */
 export const unreadDirect = async (actor: Actor, ids: string[]) =>

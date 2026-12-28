@@ -53,6 +53,9 @@ test("from the first call to a complete file", async ({ page, browser }) => {
   await dialog.getByLabel("اسم العميل أو النشاط").fill("مكتبة الأُفق الجديد");
   await dialog.getByLabel("جهة الاتصال").fill("سلوى عادل");
   await dialog.getByLabel("الموبايل").fill("0100");
+  // Nobody is counted as coming from the website because the question was skipped.
+  await expect(dialog.getByRole("combobox", { name: "جه منين" })).toHaveValue("");
+  await dialog.getByRole("combobox", { name: "جه منين" }).selectOption("ترشيح");
   await dialog.getByRole("button", { name: "ضيف العميل" }).click();
   await expect(page.getByRole("status")).toContainText("رقم الموبايل مش مظبوط");
   await dialog.getByLabel("الموبايل").fill("٠١٠٩٨٧٦٥٤٣٢");

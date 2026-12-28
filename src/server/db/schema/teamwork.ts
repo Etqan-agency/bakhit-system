@@ -53,6 +53,24 @@ export const roomMembers = pgTable(
   (t) => [primaryKey({ columns: [t.roomId, t.userId] }), index().on(t.userId)],
 );
 
+/**
+ * How far a substitute has read the rooms of the colleague on leave. Not in `room_members`: they are no member,
+ * and the colleague finds what is new to them when they are back.
+ */
+export const standInReads = pgTable(
+  "stand_in_reads",
+  {
+    roomId: uuid()
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    lastReadAt: ts().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.roomId, t.userId] })],
+);
+
 export const messages = pgTable(
   "messages",
   {

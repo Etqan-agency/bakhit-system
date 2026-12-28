@@ -22,7 +22,7 @@ import {
 import { DomainError } from "../errors";
 import { recordEvent } from "../events/record";
 import { changeCustomer, currentDeal, customerScope } from "./customers";
-import { type Upload, withUpload } from "./files";
+import { mustShow, type Upload, withUpload } from "./files";
 import { closedSince, openOnboarding } from "./onboarding";
 
 export async function salesBoard(actor: Actor, { owner, all }: { owner?: string; all: boolean }) {
@@ -213,6 +213,7 @@ export const changeOffer = (actor: Actor, { customerId, planId, value }: Offer) 
   changeCustomer(actor, customerId, "customer.update", async (tx) => {
     const deal = await openDeal(tx, customerId);
     if (deal.planId === planId && deal.value === value) return;
+    if (value !== null && value <= 0) throw new DomainError("اكتب قيمة أكبر من صفر، أو سيبها فاضية لحد ما تتحدد.");
     const plan = planId ? await thePlan(tx, planId, deal.planId) : null;
     await tx.update(deals).set({ planId, value }).where(eq(deals.id, deal.id));
     const data = { plan: plan?.name ?? null, value };
@@ -242,6 +243,7 @@ export type Won = Terms & { branchesCount: number };
 /** BR-01 and BR-03: plan, value, receipt and branches, or nothing. Onboarding opens in the same transaction. */
 export async function winDeal(actor: Actor, input: Won, receipt: Upload) {
   checkTerms(input);
+  mustShow(receipt);
   const { customerId, planId, value, paidOn, branchesCount } = input;
   await withUpload(actor, customerId, receipt, async (tx, file) => {
     const deal = await openDeal(tx, customerId);

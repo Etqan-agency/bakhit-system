@@ -20,7 +20,7 @@ import { latinDigits, normalizeArabic } from "@/lib/arabic";
 import { type CustomerQuery, PAGE_SIZE, type Quick } from "@/lib/customer-query";
 import { cairoDay } from "@/lib/dates";
 import { isExpired } from "@/lib/journey";
-import { type JobFunction, NEEDS, RESPONSIBLE, type Slot, type Source, type Stage } from "@/lib/labels";
+import { isOver, type JobFunction, NEEDS, RESPONSIBLE, type Slot, type Source, type Stage } from "@/lib/labels";
 import { type Action, type Actor, type CustomerRef, can, SLOT_FUNCTIONS, standsFor } from "@/lib/policy";
 import { type Db, db, type Tx } from "../db";
 import {
@@ -613,7 +613,8 @@ export async function claimSlot(actor: Actor, { customerId, slot }: { customerId
   const taken = "زميلك سبقك واستلمه.";
   const isTaken = () =>
     db.$count(customerOwners, and(eq(customerOwners.customerId, customerId), eq(customerOwners.slot, slot)));
-  const claim = changeCustomer(actor, customerId, "customer.read", async (tx) => {
+  const claim = changeCustomer(actor, customerId, "customer.read", async (tx, { stage }) => {
+    if (isOver(slot, stage)) throw new DomainError("تجهيز العميل ده خلص خلاص.");
     const claimed = await tx
       .insert(customerOwners)
       .values({ customerId, slot, userId: actor.id, assignedBy: actor.id })

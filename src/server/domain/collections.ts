@@ -46,8 +46,18 @@ async function select(actor: Actor, where: SQL | undefined) {
     .as("follower");
   const scope = await customerScope(actor);
   const all = can(actor, "collections.read_all");
-  // A hint for the buttons. The change itself is checked again.
-  const confirms = all || actor.level === "dept_manager";
+  const followed = exists(
+    db
+      .select({ one: sql`1` })
+      .from(customerOwners)
+      .where(
+        and(
+          eq(customerOwners.customerId, customers.id),
+          inArray(customerOwners.slot, PAYMENT_SLOTS),
+          inArray(customerOwners.userId, standsFor(actor)),
+        ),
+      ),
+  );
   const rows = await db
     .select({
       id: instalments.id,
@@ -67,6 +77,7 @@ async function select(actor: Actor, where: SQL | undefined) {
       confirmedBy: confirmer.name,
       method: instalments.method,
       readable: scope ? sql<boolean>`(${scope})` : sql<boolean>`true`,
+      followed: sql<boolean>`${followed}`,
     })
     .from(instalments)
     .innerJoin(deals, eq(deals.id, instalments.dealId))
@@ -77,7 +88,14 @@ async function select(actor: Actor, where: SQL | undefined) {
     .leftJoin(confirmer, eq(confirmer.id, instalments.confirmedBy))
     .where(and(paymentScope(actor), where))
     .orderBy(asc(instalments.dueOn), asc(customers.name), asc(instalments.seq));
-  return rows.map((r) => ({ ...r, may: { remind: all || actor.level !== "dept_viewer", confirm: confirms } }));
+  // Hints for the buttons. The change itself is checked again.
+  return rows.map(({ followed, ...r }) => ({
+    ...r,
+    may: {
+      remind: all || actor.level !== "dept_viewer",
+      confirm: all || (actor.level === "dept_manager" && !followed),
+    },
+  }));
 }
 export type PaymentRow = Awaited<ReturnType<typeof select>>[number];
 

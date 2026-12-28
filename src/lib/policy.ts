@@ -140,8 +140,8 @@ const rules: { [K in Action]: (actor: Actor, resource: Resources[K]) => boolean 
   // Collections staff need the money and the phone number, not the rest of the file.
   "payments.read": (a, r) => collectsAll(a) || holds(a, r, ...PAYMENT_SLOTS) || seesDepartment(a, payers(r)),
   "payments.remind": (a, r) => collectsAll(a) || holds(a, r, ...PAYMENT_SLOTS) || managesAny(a, payers(r)),
-  // Whoever sold it does not also declare the money received.
-  "payments.confirm": (a, r) => collectsAll(a) || managesAny(a, payers(r)),
+  // Whoever follows the customer does not also declare the money received, a manager with customers of their own included.
+  "payments.confirm": (a, r) => collectsAll(a) || (managesAny(a, payers(r)) && !holds(a, r, ...PAYMENT_SLOTS)),
   // BR-07
   "subscription.make_exception": isGm,
   "collections.read_all": collectsAll,

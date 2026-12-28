@@ -1,9 +1,9 @@
 import {
   and,
   asc,
-  count,
   desc,
   eq,
+  exists,
   gt,
   gte,
   inArray,
@@ -514,19 +514,20 @@ export async function weekOfWork(actor: Actor): Promise<{ key: Counter; value: n
     collected: () => happened("payment.confirmed"),
     reports: () => happened("report.sent"),
     active: async () => {
-      const running = db
-        .select({ endsOn: subscriptions.endsOn })
-        .from(subscriptions)
-        .where(eq(subscriptions.customerId, customers.id))
-        .orderBy(desc(subscriptions.createdAt))
-        .limit(1)
-        .as("running");
-      const [row] = await db
-        .select({ n: count() })
-        .from(customers)
-        .innerJoinLateral(running, sql`true`)
-        .where(and(eq(customers.stage, "subscription"), gte(running.endsOn, today), await customerScope(actor)));
-      return row?.n ?? 0;
+      // Whatever stage they are in: "أرقام الشركة" counts a term that runs, and the two must agree.
+      const running = exists(
+        db
+          .select({ one: sql`1` })
+          .from(subscriptions)
+          .where(
+            and(
+              eq(subscriptions.customerId, customers.id),
+              lte(subscriptions.startsOn, today),
+              gte(subscriptions.endsOn, today),
+            ),
+          ),
+      );
+      return db.$count(customers, and(running, await customerScope(actor)));
     },
   };
   const wanted = [

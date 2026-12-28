@@ -1,8 +1,9 @@
 import { rm } from "node:fs/promises";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { cairoDay } from "@/lib/dates";
 import { leadSchema } from "@/lib/lead";
+import { describeNotice } from "@/lib/notices";
 import { splitPayments } from "@/lib/payments";
 import type { Actor } from "@/lib/policy";
 import { db, pool } from "@/server/db";
@@ -15,6 +16,7 @@ import {
   files,
   instalments,
   lostReasons,
+  notifications,
   onboardings,
   plans,
   services,
@@ -24,6 +26,7 @@ import {
 } from "@/server/db/schema";
 import { customerFile, logUpdate, removeBranch, saveBranch, toggleService } from "@/server/domain/customer-file";
 import { assignCustomers, claimSlot, createCustomer } from "@/server/domain/customers";
+import { addFile } from "@/server/domain/files";
 import { receiveLead } from "@/server/domain/leads";
 import {
   addRequirement,
@@ -123,6 +126,21 @@ describe("sales", () => {
     });
     expect(await typesOf(id)).toContain("deal.won");
   });
+  test("a receipt is a picture or a PDF", async () => {
+    const id = await add();
+    for (const name of ["r.zip", "r.docx", "receipt"])
+      await expect(winDeal(seller, terms(id), { ...receipt, name })).rejects.toThrow("صورة أو PDF");
+    expect(await dealOf(id)).toMatchObject({ column: "new" });
+    await winDeal(seller, terms(id), { ...receipt, name: "R.PDF" });
+    await expect(addFile(seller, id, { ...receipt, name: "r.xlsx", receipt: true })).rejects.toThrow("صورة أو PDF");
+    await addFile(seller, id, { ...receipt, name: "عقد.docx", receipt: false });
+  });
+  test("an offer has a value or none, never zero", async () => {
+    const id = await add();
+    await expect(changeOffer(seller, { customerId: id, planId: null, value: 0 })).rejects.toThrow("أكبر من صفر");
+    await changeOffer(seller, { customerId: id, planId: plan("شهري"), value: null });
+    expect(await dealOf(id)).toMatchObject({ value: null });
+  });
   test("a one-time service has no subscription", async () => {
     const id = await add();
     await winDeal(seller, terms(id, { planId: plan("خدمة لمرة واحدة") }), receipt);
@@ -139,7 +157,7 @@ describe("sales", () => {
       [{ planId: crypto.randomUUID() }, "الخطة"],
     ];
     for (const [over, message] of bad) await expect(winDeal(seller, terms(id, over), receipt)).rejects.toThrow(message);
-    await expect(winDeal(seller, terms(id), { ...receipt, name: "receipt.svg" })).rejects.toThrow("مش مدعوم");
+    await expect(winDeal(seller, terms(id), { ...receipt, name: "receipt.svg" })).rejects.toThrow("صورة أو PDF");
     await expect(winDeal(seller, terms(id), { ...receipt, content: new Uint8Array() })).rejects.toThrow("فاضي");
     expect(await dealOf(id)).toMatchObject({ column: "new" });
     expect(await db.$count(files, eq(files.customerId, id))).toBe(0);
@@ -416,6 +434,27 @@ describe("website requests", () => {
     expect(await dealOf(id)).toMatchObject({ column: "follow_up" });
     expect(await db.$count(customerOwners, eq(customerOwners.customerId, id))).toBe(0);
     expect(await typesOf(id)).toContain("customer.released");
+  });
+  test("a customer we already have who asks for more is heard by whoever looks after them", async () => {
+    const phone = "01277700003";
+    await receiveLead(lead({ name: "عميل حالي", phone }));
+    const customerId = (await byName("عميل حالي"))?.id as string;
+    await db.update(deals).set({ column: "won" }).where(eq(deals.customerId, customerId));
+    await db.update(customers).set({ stage: "done" }).where(eq(customers.id, customerId));
+    await db.insert(customerOwners).values({ customerId, slot: "sales", userId: seller.id });
+    const heard = async () =>
+      (
+        await db
+          .select({ userId: notifications.userId })
+          .from(notifications)
+          .where(and(eq(notifications.customerId, customerId), eq(notifications.type, "lead.repeated")))
+      ).map((x) => x.userId);
+    expect(await receiveLead(lead({ name: "عميل حالي", phone, message: "محتاج فرع" }))).toBe("known");
+    expect(await heard()).toEqual([manager.id]);
+    await db.insert(customerOwners).values({ customerId, slot: "account_manager", userId: accounts.id });
+    await receiveLead(lead({ name: "عميل حالي", phone, message: "محتاج فرعين" }));
+    expect((await heard()).sort()).toEqual([manager.id, accounts.id].sort());
+    expect(describeNotice("lead.repeated", {})).toContain("طلب جديد من الموقع");
   });
   test("five at once from one number make one customer", async () => {
     const sent = Array.from({ length: 5 }, (_, i) =>
